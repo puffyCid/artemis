@@ -46,4 +46,4 @@ rusqlite = { version = "0.43.0", features = [
     "serialize",
 ] }
 fastrand = { version = "2.5.0", default-features = false, features = ["std"] }
-chrono = "0.4.45"
+jiff = { version = "1.0.3", default-features = false }

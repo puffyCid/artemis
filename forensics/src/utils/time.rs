@@ -1,7 +1,10 @@
 use super::error::ArtemisError;
 use super::nom_helper::nom_unsigned_two_bytes;
 use crate::utils::nom_helper::Endian;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, SecondsFormat, Utc};
+use jiff::{
+    Timestamp,
+    civil::{Date, DateTime, Time},
+};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tracing::error;
 
@@ -20,11 +23,7 @@ pub(crate) fn filetime_to_iso(filetime: u64) -> String {
 
     // We should not overflow because of the division.
     let timestamp = (filetime / windows_milliseconds) as i64 - seconds_to_unix;
-    let iso_opt = DateTime::from_timestamp_millis(timestamp);
-    match iso_opt {
-        Some(result) => result.to_rfc3339_opts(SecondsFormat::Millis, true),
-        None => String::from("1970-01-01T00:00:00.000Z"),
-    }
+    unixepoch_milliseconds_to_iso(timestamp)
 }
 
 /// Convert macOS Cocoa timestamp to ISO8601 format with millisecond precision
@@ -97,35 +96,32 @@ pub(crate) fn fattime_utc_to_iso(fattime: &[u8]) -> String {
             return String::from("1970-01-01T00:00:00.000Z");
         }
     };
-    let ymd_opt = NaiveDate::from_ymd_opt(year, month, day);
-    let ymd = if let Some(result) = ymd_opt {
-        result
-    } else {
-        error!("Could not get FAT time year month day: {year}-{month}-{day}");
-        return String::from("1970-01-01T00:00:00.000Z");
+
+    let ymd = match Date::new(year, month as i8, day as i8) {
+        Ok(result) => result,
+        Err(err) => {
+            error!("Could not get FAT time year month day: {year}-{month}-{day}: {err:?}");
+            return String::from("1970-01-01T00:00:00.000Z");
+        }
     };
 
-    let hms_opt = NaiveTime::from_hms_opt(hour, min, second);
-    let hms = if let Some(result) = hms_opt {
-        result
-    } else {
-        error!("Could not get FAT time hour min sec: {hour}:{min}:{second}");
-        return String::from("1970-01-01T00:00:00.000Z");
+    let hms = match Time::new(hour as i8, min as i8, second as i8, 0) {
+        Ok(result) => result,
+        Err(err) => {
+            error!("Could not get FAT time hour min sec: {hour}:{min}:{second}: {err:?}");
+            return String::from("1970-01-01T00:00:00.000Z");
+        }
     };
-    let utc = NaiveDateTime::new(ymd, hms);
 
     // The FAT time is already in UTC format
-    let epoch: DateTime<Utc> = DateTime::from_naive_utc_and_offset(utc, Utc);
-    epoch.to_rfc3339_opts(SecondsFormat::Millis, true)
+    let utc = DateTime::from_parts(ymd, hms);
+    format!("{utc}.000Z")
 }
 
 /// Convert `UnixEpoch` to ISO8601 format with millisecond precision
 pub(crate) fn unixepoch_to_iso(timestamp: i64) -> String {
-    let iso_opt = DateTime::from_timestamp(timestamp, 0);
-    match iso_opt {
-        Some(result) => result.to_rfc3339_opts(SecondsFormat::Millis, true),
-        None => String::from("1970-01-01T00:00:00.000Z"),
-    }
+    let adjust = 1000;
+    unixepoch_milliseconds_to_iso(timestamp * adjust)
 }
 
 /// Convert `UnixEpoch` float value to ISO8601 format with millisecond precision
@@ -137,10 +133,15 @@ pub(crate) fn unixepoch_to_iso_float(timestamp: f64) -> String {
     let round_value = timestamp.floor();
     let fract_nano = (timestamp - round_value) * 1000000000.0;
 
-    match DateTime::from_timestamp(round_value as i64, fract_nano as u32) {
-        Some(result) => result.to_rfc3339_opts(SecondsFormat::Millis, true),
-        None => String::from("1970-01-01T00:00:00.000Z"),
-    }
+    let utc = match Timestamp::new(round_value as i64, fract_nano as i32) {
+        Ok(result) => result,
+        Err(err) => {
+            error!("Could not get timestamp from float '{timestamp}': {err:?}");
+            return String::from("1970-01-01T00:00:00.000Z");
+        }
+    };
+
+    unixepoch_milliseconds_to_iso(utc.as_millisecond())
 }
 
 /// Convert `UnixEpoch` to ISO8601 format with with nanoseconds
@@ -155,25 +156,42 @@ pub(crate) fn unixepoch_to_iso_with_nano(timestamp: i64, nanoseconds: i64) -> St
         nano_value += 1000000000;
     }
 
-    let iso_opt = DateTime::from_timestamp(time_value, nano_value as u32);
-    match iso_opt {
-        Some(result) => result.to_rfc3339_opts(SecondsFormat::Millis, true),
-        None => String::from("1970-01-01T00:00:00.000Z"),
-    }
+    let total_time = i128::from(time_value) * 1000000000 + i128::from(nano_value);
+
+    let utc = match Timestamp::from_nanosecond(total_time) {
+        Ok(result) => result,
+        Err(err) => {
+            error!("Failed to convert '{time_value} and '{nano_value}; to ISO8601: {err:?}");
+            return String::from("1970-01-01T00:00:00.000Z");
+        }
+    };
+
+    unixepoch_milliseconds_to_iso(utc.as_millisecond())
 }
 
-/// Convert `UnixEpoch` to ISO8601 format
+/// Convert `UnixEpoch` microseconds to ISO8601 format
 pub(crate) fn unixepoch_microseconds_to_iso(timestamp: i64) -> String {
-    let iso_opt = DateTime::from_timestamp_micros(timestamp);
-    match iso_opt {
-        Some(result) => result.to_rfc3339_opts(SecondsFormat::Millis, true),
-        None => String::from("1970-01-01T00:00:00.000Z"),
-    }
+    let adjust = 1000;
+    unixepoch_milliseconds_to_iso(timestamp / adjust)
+}
+
+/// Convert `UnixEpoch` milliseconds to ISO8601 format
+fn unixepoch_milliseconds_to_iso(timestamp: i64) -> String {
+    let utc = match Timestamp::from_millisecond(timestamp) {
+        Ok(result) => result,
+        Err(err) => {
+            error!("Failed to convert '{timestamp}' to ISO8601: {err:?}");
+            return String::from("1970-01-01T00:00:00.000Z");
+        }
+    };
+    let iso = "%Y-%m-%dT%H:%M:%S%.3fZ";
+
+    utc.strftime(iso).to_string()
 }
 
 /// Check if `time1` is greater than `time2`. Timestamps must be in RFC 3339 format. (YYYY-MM-DDTHH:mm:ss.000Z)
 pub(crate) fn compare_timestamps(time1: &str, time2: &str) -> Result<bool, ArtemisError> {
-    let time1_result = DateTime::parse_from_rfc3339(time1);
+    let time1_result = time1.parse::<Timestamp>();
     let timestamp1 = match time1_result {
         Ok(result) => result,
         Err(err) => {
@@ -182,7 +200,7 @@ pub(crate) fn compare_timestamps(time1: &str, time2: &str) -> Result<bool, Artem
         }
     };
 
-    let time2_result = DateTime::parse_from_rfc3339(time2);
+    let time2_result = time2.parse::<Timestamp>();
     let timestamp2 = match time2_result {
         Ok(result) => result,
         Err(err) => {

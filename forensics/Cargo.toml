@@ -22,7 +22,7 @@ uuid = { workspace = true }
 rusqlite = { workspace = true }
 tokio = { workspace = true }
 fastrand = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 tracing = { workspace = true }
 
 nom = "8.0.0"

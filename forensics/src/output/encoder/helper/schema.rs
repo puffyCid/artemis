@@ -1,5 +1,5 @@
 use crate::output::encoder::helper::record::{sanitize_name, unique_field_name};
-use chrono::DateTime;
+use jiff::Timestamp;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -135,7 +135,7 @@ fn check_timestamp(value: &str) -> bool {
         return false;
     }
 
-    DateTime::parse_from_rfc3339(value).is_ok()
+    value.parse::<Timestamp>().is_ok()
 }
 
 /// Converts an artifact name into a unique table name

@@ -85,7 +85,6 @@ pub(crate) fn sudo_logs_linux(
 #[cfg(target_os = "linux")]
 mod tests {
     use crate::artifacts::os::linux::artifacts::{journals, logons, sudo_logs_linux};
-    use crate::artifacts::os::systeminfo::info::get_info_metadata;
     use crate::output::manager::OutputManager;
     use crate::structs::artifacts::os::linux::{JournalOptions, LinuxSudoOptions, LogonOptions};
     use crate::structs::toml::{OutputConfig, OutputDestination, OutputFormat};
