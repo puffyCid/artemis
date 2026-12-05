@@ -174,7 +174,11 @@ fn parse_user_data<'a>(data: &'a [u8], evidence: &str) -> nom::IResult<&'a [u8],
     let user = UserInfo {
         last_logon: filetime_to_iso(last_logon),
         password_last_set: filetime_to_iso(password_last_set),
-        account_expires: filetime_to_iso(account_expires),
+        account_expires: if account_expires as i64 == i64::MAX {
+            String::from("+30828-09-14T02:48:05.477Z")
+        } else {
+            filetime_to_iso(account_expires)
+        },
         last_password_failure: filetime_to_iso(last_password_failure),
         relative_id,
         primary_group_id,

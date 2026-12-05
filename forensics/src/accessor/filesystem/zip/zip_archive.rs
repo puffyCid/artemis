@@ -21,11 +21,11 @@ use crate::{
     output::manager::OutputManager,
     structs::artifacts::os::files::FileOptions,
 };
-use chrono::{NaiveDate, NaiveTime, SecondsFormat, TimeZone, Utc};
 use common::files::EntryKind;
 use glob::Pattern;
+use jiff::civil::{Date, DateTime, Time};
 use std::{collections::BTreeMap, fs::File, io::Read, path::PathBuf, sync::Mutex};
-use zip::{DateTime, ZipArchive};
+use zip::ZipArchive;
 
 /// A record representing a zip content entry
 #[derive(Debug, Clone)]
@@ -740,23 +740,28 @@ fn glob_path_pattern(
 }
 
 /// Convert the ZIP DOS timestamp to ISO RFC RFC 3339 format
-fn zip_datetime_to_iso(datetime: DateTime) -> Option<String> {
-    let date = NaiveDate::from_ymd_opt(
-        i32::from(datetime.year()),
-        u32::from(datetime.month()),
-        u32::from(datetime.day()),
-    )?;
+fn zip_datetime_to_iso(datetime: zip::DateTime) -> Option<String> {
+    let date = Date::new(
+        datetime.year() as i16,
+        datetime.month() as i8,
+        datetime.day() as i8,
+    );
 
-    let time = NaiveTime::from_hms_opt(
-        u32::from(datetime.hour()),
-        u32::from(datetime.minute()),
-        u32::from(datetime.second()),
-    )?;
+    let time = Time::new(
+        datetime.hour() as i8,
+        datetime.minute() as i8,
+        datetime.second() as i8,
+        0,
+    );
 
-    Some(
-        Utc.from_utc_datetime(&date.and_time(time))
-            .to_rfc3339_opts(SecondsFormat::Millis, true),
-    )
+    if let Ok(date_value) = date
+        && let Ok(time_value) = time
+    {
+        let zip_time = DateTime::from_parts(date_value, time_value);
+        return Some(zip_time.to_string());
+    }
+
+    None
 }
 
 /// Structure to represent zip entries

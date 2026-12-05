@@ -1,4 +1,4 @@
-use chrono::DateTime;
+use jiff::Timestamp;
 
 /**
  * Determine if the data should be filtered and removed. Returns true if the data should be removed
@@ -9,14 +9,14 @@ pub(crate) fn filter_data(datetime: &str, start: &Option<String>, end: &Option<S
         return false;
     }
 
-    let data_timestamp = match DateTime::parse_from_rfc3339(datetime) {
+    let data_timestamp = match datetime.parse::<Timestamp>() {
         Ok(result) => result,
         Err(_err) => return false,
     };
 
     // Checks if the data timestamp is greater than our start time. If it does we keep it
     if start.as_ref().is_some_and(|start_filter| {
-        let start_timestamp = match DateTime::parse_from_rfc3339(start_filter) {
+        let start_timestamp = match start_filter.parse::<Timestamp>() {
             Ok(result) => result,
             Err(_err) => return false,
         };
@@ -35,7 +35,7 @@ pub(crate) fn filter_data(datetime: &str, start: &Option<String>, end: &Option<S
 
     // Checks if the data timestamp is less than our end time. If it does we keep it
     if end.as_ref().is_some_and(|end_filter| {
-        let end_timestamp = match DateTime::parse_from_rfc3339(end_filter) {
+        let end_timestamp = match end_filter.parse::<Timestamp>() {
             Ok(result) => result,
             Err(_err) => return false,
         };
