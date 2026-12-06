@@ -288,7 +288,7 @@ mod tests {
     #[test]
     fn test_identify_logical_ext4_image() {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push("tests/test_data/images/ext4/test.img");
+        path.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
 
         let mut file = File::open(&path).unwrap();
         let layout = inspect_disk(&mut file, LOGIC_SECTOR_SIZE).unwrap();

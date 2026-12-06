@@ -3,11 +3,14 @@ use crate::{
         config::AccessorConfig,
         disk::{identify::FilesystemKind, source::DiskSource},
         error::AccessorError,
-        filesystem::ntfs::volume::NtfsDetails,
+        filesystem::{ext4::volume::Ext4Details, ntfs::volume::NtfsDetails},
         location::loc::Location,
     },
     disks::{error::DiskResult, partition::disk_format},
-    output::{manager::OutputManager, record::serialize_records_to_stream},
+    output::{
+        manager::OutputManager,
+        record::{VecRecordStream, serialize_to_record},
+    },
 };
 use serde::Serialize;
 
@@ -40,6 +43,37 @@ struct NtfsFilesystem {
     serial_number: String,
 }
 
+/// EXT4 volume details for one partition
+#[derive(Serialize)]
+struct Ext4Filesystem {
+    /// Evidence path
+    source: String,
+    /// Partition ID name
+    partition_id: String,
+    /// Total inode count
+    inodes_count: u32,
+    /// Last volume mount time
+    mount_time: String,
+    /// Last volume write time
+    write_time: String,
+    /// Filesystem state
+    state: Vec<String>,
+    /// OS that created ext4 filesystem
+    creator: String,
+    /// Size of inode structure in bytes
+    inode_size: u16,
+    /// UUID for the volume
+    uuid: String,
+    /// Name of the volume
+    volume_name: String,
+    /// Inode for the ext4 journal
+    journal_inode: u32,
+    /// Timestamp for volume creation
+    created: String,
+    /// Inode number of the active snapshot
+    snapshot_inode: u32,
+}
+
 /// Get NTFS volume details for each NTFS partition in the disk image
 pub(crate) fn filesystem_info(source: &str, manager: &mut OutputManager) -> DiskResult<()> {
     let location = Location::parse_source(source)?;
@@ -55,15 +89,24 @@ pub(crate) fn filesystem_info(source: &str, manager: &mut OutputManager) -> Disk
     let mut rows = Vec::new();
 
     for partition in inspect.partitions {
-        if partition.filesystem != FilesystemKind::Ntfs {
+        let record = if partition.filesystem == FilesystemKind::Ntfs {
+            let details = disk.ntfs_details(&partition.partition)?;
+            let fs = ntfs_filesystem(source, &partition.partition.id, details);
+
+            serialize_to_record(fs)?
+        } else if partition.filesystem == FilesystemKind::Ext4 {
+            let details = disk.ext4_details(&partition.partition)?;
+            let fs = ext4_filesystem(source, &partition.partition.id, details);
+
+            serialize_to_record(fs)?
+        } else {
             continue;
-        }
-        let details = disk.ntfs_details(&partition.partition)?;
-        rows.push(ntfs_filesystem(source, &partition.partition.id, details));
+        };
+
+        rows.push(record);
     }
 
-    let mut records = serialize_records_to_stream(rows)?;
-    manager.write_artifact("disk_filesystem_ntfs", &"", &mut records)?;
+    manager.write_artifact("disk_filesystem", &"", &mut VecRecordStream::new(rows))?;
 
     Ok(())
 }
@@ -83,6 +126,25 @@ fn ntfs_filesystem(source: &str, partition_id: &str, details: NtfsDetails) -> Nt
         size: details.size,
         mft_byte_offset: details.mft_byte_offset,
         serial_number: format!("{:016x}", details.serial_number),
+    }
+}
+
+/// Single EXT4 output row
+fn ext4_filesystem(source: &str, partition_id: &str, details: Ext4Details) -> Ext4Filesystem {
+    Ext4Filesystem {
+        source: source.to_string(),
+        partition_id: partition_id.to_string(),
+        inodes_count: details.inodes_count,
+        mount_time: details.mount_time,
+        write_time: details.write_time,
+        state: details.state,
+        creator: details.creator,
+        inode_size: details.inode_size,
+        uuid: details.uuid.to_string(),
+        volume_name: details.volume_name,
+        journal_inode: details.journal_inode,
+        created: details.created,
+        snapshot_inode: details.snapshot_inode,
     }
 }
 

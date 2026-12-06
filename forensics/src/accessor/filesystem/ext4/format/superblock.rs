@@ -15,7 +15,7 @@ use crate::{
 /// <https://github.com/Dicklesworthstone/frankenfs/blob/main/EXISTING_EXT4_BTRFS_STRUCTURE.md>
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SuperBlock {
-    /// Total inode coount
+    /// Total inode count
     pub(crate) inodes_count: u32,
     /// Total block count
     pub(crate) blocks_count_low: u32,

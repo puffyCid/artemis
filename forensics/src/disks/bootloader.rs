@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn test_boot_info_logical_ext4() {
         let mut image = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        image.push("tests/test_data/images/ext4/test.img");
+        image.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
 
         let source = format!("raw:{}", image.display());
         let mut manager = manager("disk_boot_logical_ext4");
