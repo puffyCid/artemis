@@ -1,0 +1,167 @@
+use forensics::{
+    core::artemis_collection,
+    structs::{
+        artifacts::os::windows::{AmcacheOptions, JumplistsOptions},
+        toml::{ArtemisToml, Artifacts, OutputConfig, OutputDestination, OutputFormat},
+    },
+};
+use serde::Deserialize;
+use std::{
+    fs::{self, File},
+    path::{Path, PathBuf},
+};
+
+/// Benchmark Case details
+#[derive(Debug)]
+pub(crate) struct Case {
+    /// Unique ID for a benchmark case
+    pub(crate) id: &'static str,
+    /// Path to the benchmark sample
+    pub(crate) fixture: &'static str,
+    /// Artifact type
+    kind: Kind,
+}
+
+/// Artifact type
+#[derive(Debug)]
+enum Kind {
+    Amcache,
+    Jumplist,
+}
+
+/// Benchmark supported artifacts
+pub(crate) const CASES: &[Case] = &[
+    Case {
+        id: "windows/amcache/81",
+        fixture: "tests/test_data/windows/amcache/win81/Amcache.hve",
+        kind: Kind::Amcache,
+    },
+    Case {
+        id: "windows/jumplists/custom",
+        fixture: "tests/test_data/windows/jumplists/win10/custom/1ced32d74a95c7bc.customDestinations-ms",
+        kind: Kind::Jumplist,
+    },
+    Case {
+        id: "windows/jumplists/automatic",
+        fixture: "tests/test_data/windows/jumplists/win11/automatic/3d2110c4a0cb6d15.automaticDestinations-ms",
+        kind: Kind::Jumplist,
+    },
+];
+
+/// Run a benchmark
+pub(crate) fn run(case: &Case, dir: &Path) {
+    let collection = ArtemisToml {
+        output: OutputConfig {
+            name: String::from("bench"),
+            directory: dir.to_path_buf(),
+            destination: OutputDestination::Local,
+            format: OutputFormat::Jsonl,
+            compress: false,
+            endpoint_id: String::from("bench"),
+            collection_id: 0,
+            logging: Some(String::from("error")),
+            ..Default::default()
+        },
+        artifacts: vec![artifacts(case)],
+        marker: None,
+    };
+
+    artemis_collection(collection).expect(&format!("{}: collection failed", case.id));
+
+    expect_completed(case, &dir.join("bench"));
+}
+
+/// Artifacts to benchmark
+fn artifacts(case: &Case) -> Artifacts {
+    let path = fixture(case).display().to_string();
+    match case.kind {
+        Kind::Amcache => Artifacts {
+            artifact_name: String::from("amcache"),
+            amcache: Some(AmcacheOptions {
+                alt_file: Some(path),
+            }),
+            ..Default::default()
+        },
+        Kind::Jumplist => Artifacts {
+            artifact_name: String::from("jumplists"),
+            jumplists: Some(JumplistsOptions {
+                alt_dir: Some(path),
+            }),
+            ..Default::default()
+        },
+    }
+}
+
+/// Path to the forensics base directory
+fn fixture(case: &Case) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(case.fixture)
+}
+
+/// Report for an artifact run
+#[derive(Debug, Deserialize)]
+struct ReportFile {
+    /// How many artifacts associated with a report
+    artifact_runs: Vec<ArtifactRunFile>,
+}
+
+/// Output file for artifact benchmark result
+#[derive(Debug, Deserialize)]
+struct ArtifactRunFile {
+    /// Artifact execution status
+    status: String,
+    /// Number of records from artifact
+    record_count: u64,
+}
+
+/// Ensure the benchmark successfully completed
+fn expect_completed(case: &Case, out: &Path) {
+    let report = read_report(case, out);
+
+    let completed = report
+        .artifact_runs
+        .iter()
+        .any(|run| run.status == "completed" && run.record_count > 0);
+
+    if !completed {
+        panic!(
+            "{}: expected a completed run with records, got {:?}",
+            case.id, report.artifact_runs
+        );
+    }
+}
+
+/// Read the artifact benchmark report
+fn read_report(case: &Case, out: &Path) -> ReportFile {
+    let path = report_path(case, out);
+    let file = File::open(&path).expect(&format!("{}: opening {}", case.id, path.display()));
+
+    serde_json::from_reader(file).expect(&format!("{}: parsing {}", case.id, path.display()))
+}
+
+/// Find the artifact report
+fn report_path(case: &Case, out: &Path) -> PathBuf {
+    let entries = fs::read_dir(out).expect(&format!("{}: directory {}", case.id, out.display()));
+    let mut found = Vec::new();
+
+    for entry in entries {
+        let entry_value = entry.expect(&format!("{}: reading {}", case.id, out.display()));
+        let path = entry_value.path();
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if name.starts_with("report_") && name.ends_with(".json") {
+            found.push(path);
+        }
+    }
+
+    if found.len() != 1 {
+        panic!(
+            "{}: expected one report in {}, found {}",
+            case.id,
+            out.display(),
+            found.len()
+        );
+    }
+
+    found.remove(0)
+}
