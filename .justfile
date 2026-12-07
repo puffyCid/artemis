@@ -50,24 +50,6 @@ eventlogs: (_test "artifacts::os::windows::eventlogs")
 [group('artifacts')]
 mft: (_test "artifacts::os::windows::mft")
 
-# Test only the JavaScript runtime
-runtime: (_test "runtime::")
-
-# Test only the Output workflow
-output: (_test "--features duck output::")
-
-# Test only the Accessor workflow
-accessor: (_test "accessor::")
-
-# Test only the Disk Info workflow
-disk: (_test "disks::")
-
-# Test only the FileSystem functions
-filesystem: (_test "filesystem::")
-
-# Test only the timelining functions
-timeline: (_test "timeline::")
-
 # Test all the Windows artifacts
 [group('os')]
 windows: (_test "artifacts::os::windows")
@@ -97,24 +79,17 @@ _ci_release_cross target:
   cross build --profile release-action --bin artemis --target {{target}}
 
 # Test the entire artemis project
+[group('testing')]
 test:
   cargo test --release
 
 # Test the entire artemis project using nextest
+[group('testing')]
 nextest:
   cargo nextest run --release --all-features
 
-# Benchmark forensic artifact(s). Can filter by supported artifacts, for example "amcache"
-bench filter="":
-  cargo bench -p forensics --bench criterion_suite -- {{filter}}
-
-  @echo "Output is under target/criterion"
-
-# Callgrind instruction counts. Requires Linux and Valgrind installed
-callgrind filter="":
-  cargo bench -p forensics --bench gungraun_suite -- {{filter}}
-
 # Run End to End tests
+[group('testing')]
 end2end:
   cargo test --no-run --release
   cargo test --release --test amcache_tester
@@ -134,6 +109,42 @@ end2end:
   cargo test --release --test fsevents_tester
   cargo test --release --test loginitems_tester
   cargo test --release --test logon_tester
+
+# Test only the JavaScript runtime
+[group('testing')]
+runtime: (_test "runtime::")
+
+# Test only the Output workflow
+[group('testing')]
+output: (_test "--features duck output::")
+
+# Test only the Accessor workflow
+[group('testing')]
+accessor: (_test "accessor::")
+
+# Test only the Disk Info workflow
+[group('testing')]
+disk: (_test "disks::")
+
+# Test only the FileSystem functions
+[group('testing')]
+filesystem: (_test "filesystem::")
+
+# Test only the timelining functions
+[group('testing')]
+timeline: (_test "timeline::")
+
+# Benchmark forensic artifact(s). Can filter by supported artifacts, for example "amcache"
+[group('performance')]
+bench filter="":
+  cargo bench -p forensics --bench criterion_suite -- {{filter}}
+
+  @echo "Output is under target/criterion"
+
+# Benchmark with Gungraun instruction counts. Requires Linux and Valgrind installed. Can filter by supported artifacts, for example "*amcache*"
+[group('performance')]
+benchgg filter="":
+  cargo bench -p forensics --bench gungraun_suite -- {{filter}}
 
 # Just build the artemis binary
 [group('features')]

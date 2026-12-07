@@ -2,6 +2,7 @@ use forensics::{
     core::artemis_collection,
     structs::{
         artifacts::os::{
+            files::FileOptions,
             linux::JournalOptions,
             windows::{AmcacheOptions, JumplistsOptions},
         },
@@ -33,6 +34,7 @@ enum Kind {
     Amcache,
     Jumplist,
     Journal,
+    Vhdx,
 }
 
 /// Benchmark type
@@ -69,6 +71,12 @@ pub(crate) const CASES: &[Case] = &[
         id: "linux/journal/user-1000",
         fixture: "tests/test_data/linux/journal/user-1000@e755452aab34485787b6d73f3035fb8c-000000000000068d-0005ff8ae923c73b.journal",
         kind: Kind::Journal,
+        tier: Tier::Smoke,
+    },
+    Case {
+        id: "disks/vhdx/ntfs",
+        fixture: "tests/test_data/disks/vhdx/ntfs.vhdx",
+        kind: Kind::Vhdx,
         tier: Tier::Smoke,
     },
 ];
@@ -149,6 +157,17 @@ fn artifacts(case: &Case) -> Artifacts {
             artifact_name: String::from("journal"),
             journal: Some(JournalOptions {
                 alt_dir: Some(path),
+            }),
+            ..Default::default()
+        },
+        Kind::Vhdx => Artifacts {
+            artifact_name: String::from("files"),
+            files: Some(FileOptions {
+                start_path: String::from("/"),
+                depth: Some(99),
+                md5: true,
+                source: format!("vhdx:{path}"),
+                ..Default::default()
             }),
             ..Default::default()
         },
