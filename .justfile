@@ -104,6 +104,12 @@ test:
 nextest:
   cargo nextest run --release --all-features
 
+# Benchmark forensic artifact(s). Can filter by supported artifacts, for example "amcache"
+bench filter="":
+  cargo bench -p forensics --bench criterion_suite -- {{filter}}
+
+  @echo "Output is under target/criterion"
+
 # Run End to End tests
 end2end:
   cargo test --no-run --release
