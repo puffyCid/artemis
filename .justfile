@@ -110,6 +110,10 @@ bench filter="":
 
   @echo "Output is under target/criterion"
 
+# Callgrind instruction counts. Requires Linux and Valgrind installed
+callgrind filter="":
+  cargo bench -p forensics --bench gungraun_suite -- {{filter}}
+
 # Run End to End tests
 end2end:
   cargo test --no-run --release

@@ -116,6 +116,9 @@ criterion = "0.8.2"
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gungraun = "0.20.1"
+
 [build-dependencies]
 vergen = { version = "10.1.0", features = ["build", "rustc"] }
 

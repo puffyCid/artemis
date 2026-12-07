@@ -1,10 +1,6 @@
-use crate::support::Tier;
+use crate::support::{BenchDir, Tier};
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::{fs, path::PathBuf, time::Duration};
 mod support;
 
 /// Benchmark an artifact with `Criterion`
@@ -56,35 +52,6 @@ fn fixture_bytes(case: &support::Case) -> u64 {
     fs::metadata(&path)
         .unwrap_or_else(|err| panic!("{}: fixture {}: {err}", case.id, path.display()))
         .len()
-}
-
-/// Directory to use for benchmarking results
-struct BenchDir {
-    /// Output path
-    path: PathBuf,
-}
-
-impl BenchDir {
-    /// Create a new `BenchDir` instance
-    fn new(count: u64) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("artemis-bench-{}-{count}", std::process::id(),));
-
-        fs::create_dir(&path).unwrap_or_else(|err| panic!("creating {}: {err}", path.display()));
-
-        Self { path }
-    }
-
-    /// Return the benchmarking results directory
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for BenchDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
 }
 
 criterion_group!(benches, bench_artifact);

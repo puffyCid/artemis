@@ -73,6 +73,35 @@ pub(crate) const CASES: &[Case] = &[
     },
 ];
 
+/// Directory to use for benchmarking results
+pub(crate) struct BenchDir {
+    /// Output path
+    path: PathBuf,
+}
+
+impl BenchDir {
+    /// Create a new `BenchDir` instance
+    pub(crate) fn new(count: u64) -> Self {
+        let path =
+            std::env::temp_dir().join(format!("artemis-bench-{}-{count}", std::process::id(),));
+
+        fs::create_dir(&path).unwrap_or_else(|err| panic!("creating {}: {err}", path.display()));
+
+        Self { path }
+    }
+
+    /// Return the benchmarking results directory
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for BenchDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
 /// Run a benchmark
 pub(crate) fn run(case: &Case, dir: &Path) {
     let collection = ArtemisToml {
