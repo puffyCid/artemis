@@ -60,10 +60,18 @@ pub(crate) struct Ext4Details {
     pub(crate) volume_name: String,
     /// Inode for the ext4 journal
     pub(crate) journal_inode: u32,
+    /// UUID of the journal superblock
+    pub(crate) journal_uuid: Uuid,
+    /// Device number of the journal file
+    pub(crate) journal_device: u32,
     /// Timestamp for volume creation
     pub(crate) created: String,
     /// Inode number of the active snapshot
     pub(crate) snapshot_inode: u32,
+    pub(crate) blocks_count: u64,
+    pub(crate) free_blocks_count: u64,
+    pub(crate) mount_count: u16,
+    pub(crate) mount_path: String,
 }
 
 impl<R: Read + Seek + Send> Ext4Volume<R> {
@@ -328,6 +336,12 @@ impl<R: Read + Seek + Send> Ext4Volume<R> {
             journal_inode: block.journal_inode,
             created: unixepoch_to_iso(block.creation_time as i64),
             snapshot_inode: block.snapshot_inode,
+            blocks_count: block.blocks_count(),
+            free_blocks_count: block.free_blocks_count(),
+            mount_count: block.mount_count,
+            mount_path: block.last_mounted(),
+            journal_device: block.journal_device,
+            journal_uuid: Uuid::from_bytes(block.journal_uuid),
         }
     }
 

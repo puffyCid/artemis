@@ -21,6 +21,7 @@ struct NtfsFilesystem {
     source: String,
     /// Partition ID name
     partition_id: String,
+    fs: String,
     /// Volume label. Null when the volume has no label
     volume_name: Option<String>,
     /// Major NTFS version
@@ -50,6 +51,7 @@ struct Ext4Filesystem {
     source: String,
     /// Partition ID name
     partition_id: String,
+    fs: String,
     /// Total inode count
     inodes_count: u32,
     /// Last volume mount time
@@ -68,10 +70,16 @@ struct Ext4Filesystem {
     volume_name: String,
     /// Inode for the ext4 journal
     journal_inode: u32,
+    journal_uuid: String,
+    journal_device: u32,
     /// Timestamp for volume creation
     created: String,
     /// Inode number of the active snapshot
     snapshot_inode: u32,
+    blocks_count: u64,
+    free_blocks_count: u64,
+    mount_count: u16,
+    mount_path: String,
 }
 
 /// Get NTFS volume details for each NTFS partition in the disk image
@@ -116,6 +124,7 @@ fn ntfs_filesystem(source: &str, partition_id: &str, details: NtfsDetails) -> Nt
     NtfsFilesystem {
         source: source.to_string(),
         partition_id: partition_id.to_string(),
+        fs: String::from("ntfs"),
         volume_name: details.volume_name,
         major_version: details.major_version,
         minor_version: details.minor_version,
@@ -134,6 +143,7 @@ fn ext4_filesystem(source: &str, partition_id: &str, details: Ext4Details) -> Ex
     Ext4Filesystem {
         source: source.to_string(),
         partition_id: partition_id.to_string(),
+        fs: String::from("ext4"),
         inodes_count: details.inodes_count,
         mount_time: details.mount_time,
         write_time: details.write_time,
@@ -145,6 +155,12 @@ fn ext4_filesystem(source: &str, partition_id: &str, details: Ext4Details) -> Ex
         journal_inode: details.journal_inode,
         created: details.created,
         snapshot_inode: details.snapshot_inode,
+        journal_device: details.journal_device,
+        journal_uuid: details.journal_uuid.to_string(),
+        blocks_count: details.blocks_count,
+        free_blocks_count: details.free_blocks_count,
+        mount_count: details.mount_count,
+        mount_path: details.mount_path,
     }
 }
 
@@ -159,9 +175,15 @@ mod tests {
     };
     use std::{fs, path::PathBuf};
 
-    fn test_image() -> PathBuf {
+    fn ntfs_test_image() -> PathBuf {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         path.push("tests/test_data/filesystems/ntfs/test.raw");
+        path
+    }
+
+    fn ext4_test_image() -> PathBuf {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
         path
     }
 
@@ -187,7 +209,7 @@ mod tests {
         for entry in fs::read_dir(&output_dir).unwrap() {
             let file = entry.unwrap().path();
             let filename = file.file_name().unwrap().to_string_lossy();
-            if filename.starts_with("disk_filesystem_ntfs_") && filename.ends_with(".jsonl") {
+            if filename.starts_with("disk_filesystem_") && filename.ends_with(".jsonl") {
                 jsonl.push_str(&fs::read_to_string(&file).unwrap());
             }
         }
@@ -198,7 +220,7 @@ mod tests {
 
     #[test]
     fn test_filesystem_info_ntfs() {
-        let image = test_image();
+        let image = ntfs_test_image();
         let source = format!("raw:{}", image.display());
         let mut manager = manager("disk_filesystem_ntfs");
 
@@ -224,7 +246,35 @@ mod tests {
         assert_eq!(record["serial_number"], "5ac04005779ca2bf");
         assert_eq!(
             record["collection_metadata"]["artifact_name"],
-            "disk_filesystem_ntfs"
+            "disk_filesystem"
+        );
+    }
+
+    #[test]
+    fn test_filesystem_info_ext4() {
+        let image = ext4_test_image();
+        let source = format!("raw:{}", image.display());
+        let mut manager = manager("disk_filesystem_ext4");
+
+        filesystem_info(&source, &mut manager).unwrap();
+        manager.finalize().unwrap();
+
+        let record = output_record("disk_filesystem_ext4");
+
+        assert_eq!(record["source"], source);
+        assert_eq!(record["partition_id"], "Partition0");
+        assert_eq!(record["volume_name"], "");
+
+        assert_eq!(record["inode_size"], 256);
+        assert_eq!(record["mount_time"], "2025-11-13T01:49:15.000Z");
+        assert_eq!(record["creator"], "Linux");
+
+        assert_eq!(record["journal_inode"], 8);
+        assert_eq!(record["uuid"], "d32162ac-f1a7-487a-88ef-10c9ad4e5fff");
+        assert_eq!(record["write_time"], "2025-11-13T01:52:44.000Z");
+        assert_eq!(
+            record["collection_metadata"]["artifact_name"],
+            "disk_filesystem"
         );
     }
 
