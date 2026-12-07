@@ -80,6 +80,11 @@ struct Ext4Filesystem {
     free_blocks_count: u64,
     mount_count: u16,
     mount_path: String,
+    max_mount_count: u16,
+    first_inode: u32,
+    block_size: u64,
+    size: u64,
+    free_space: u64,
 }
 
 /// Get NTFS volume details for each NTFS partition in the disk image
@@ -161,6 +166,11 @@ fn ext4_filesystem(source: &str, partition_id: &str, details: Ext4Details) -> Ex
         free_blocks_count: details.free_blocks_count,
         mount_count: details.mount_count,
         mount_path: details.mount_path,
+        max_mount_count: details.max_mount_count,
+        first_inode: details.first_inode,
+        size: details.size,
+        free_space: details.free_space,
+        block_size: details.block_size,
     }
 }
 

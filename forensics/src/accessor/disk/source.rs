@@ -115,7 +115,7 @@ impl DiskSource {
     /// Read EXT4 volume details for one partition
     pub(crate) fn ext4_details(&self, partition: &DiskPartition) -> AccessorResult<Ext4Details> {
         let filesystem = open_ext4(self.open_disk()?, partition)?;
-        Ok(filesystem.volume.ext4_details())
+        filesystem.volume.ext4_details()
     }
 
     /// Read the first supported filesystem that contains the correct filepath (`InnerPath`).

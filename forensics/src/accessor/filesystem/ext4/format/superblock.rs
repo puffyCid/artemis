@@ -452,6 +452,16 @@ impl SuperBlock {
         extract_utf8_string(&self.volume_name_raw)
     }
 
+    /// Merge low and high bits associated with Superblock timestamp values
+    pub(crate) fn timestamp(&self, low: u32, high: u8) -> i64 {
+        let high = if self.inode_size > 128 {
+            u64::from(high)
+        } else {
+            0
+        };
+        ((high << 32) | u64::from(low)) as i64
+    }
+
     /// Return the last mount path
     pub(crate) fn last_mounted(&self) -> String {
         extract_utf8_string(&self.last_mounted_raw)
