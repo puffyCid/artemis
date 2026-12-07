@@ -110,7 +110,7 @@ mod tests {
 
     fn image_path() -> PathBuf {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push("tests/test_data/images/ext4/test.img");
+        path.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
         path
     }
 

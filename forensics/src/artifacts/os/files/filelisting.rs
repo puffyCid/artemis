@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn test_get_filelist_ext4() {
         let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        dir.push("tests/test_data/images/ext4/test.img");
+        dir.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
 
         let options = FileOptions {
             start_path: String::from("/"),

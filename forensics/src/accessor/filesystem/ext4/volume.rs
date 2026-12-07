@@ -1,16 +1,21 @@
-use crate::accessor::{
-    entry::locator::Ext4EntryRef,
-    error::{AccessorError, AccessorResult},
-    filesystem::ext4::format::{
-        group::{
-            GroupDescriptor, parse_group_descriptor, validate_group_descriptor,
-            verify_group_descriptor,
+use uuid::Uuid;
+
+use crate::{
+    accessor::{
+        entry::locator::Ext4EntryRef,
+        error::{AccessorError, AccessorResult},
+        filesystem::ext4::format::{
+            group::{
+                GroupDescriptor, parse_group_descriptor, validate_group_descriptor,
+                verify_group_descriptor,
+            },
+            inode::{Inode, parse_inode, verify_inode},
+            layout::Ext4Layout,
+            superblock::{SuperBlock, ext4_error, parse_superblock},
         },
-        inode::{Inode, parse_inode, verify_inode},
-        layout::Ext4Layout,
-        superblock::{SuperBlock, ext4_error, parse_superblock},
+        io::partition::PartitionReader,
     },
-    io::partition::PartitionReader,
+    utils::time::unixepoch_to_iso,
 };
 use std::{
     io::{Read, Seek, SeekFrom},
@@ -32,6 +37,46 @@ pub(crate) struct Ext4Volume<R: Read + Seek + Send> {
     pub(crate) groups: Vec<GroupDescriptor>,
     /// Reader for the ext4 filesystem
     pub(crate) reader: Mutex<R>,
+}
+
+/// Some EXT4 volume value from Superblock
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Ext4Details {
+    /// Total inode count
+    pub(crate) inodes_count: u32,
+    /// Last volume mount time
+    pub(crate) mount_time: String,
+    /// Last volume write time
+    pub(crate) write_time: String,
+    /// Filesystem state
+    pub(crate) state: Vec<String>,
+    /// OS that created ext4 filesystem
+    pub(crate) creator: String,
+    /// Size of inode structure in bytes
+    pub(crate) inode_size: u16,
+    /// UUID for the volume
+    pub(crate) uuid: Uuid,
+    /// Name of the volume
+    pub(crate) volume_name: String,
+    /// Inode for the ext4 journal
+    pub(crate) journal_inode: u32,
+    /// UUID of the journal superblock
+    pub(crate) journal_uuid: Uuid,
+    /// Device number of the journal file
+    pub(crate) journal_device: u32,
+    /// Timestamp for volume creation
+    pub(crate) created: String,
+    /// Inode number of the active snapshot
+    pub(crate) snapshot_inode: u32,
+    pub(crate) blocks_count: u64,
+    pub(crate) free_blocks_count: u64,
+    pub(crate) mount_count: u16,
+    pub(crate) max_mount_count: u16,
+    pub(crate) mount_path: String,
+    pub(crate) first_inode: u32,
+    pub(crate) block_size: u64,
+    pub(crate) size: u64,
+    pub(crate) free_space: u64,
 }
 
 impl<R: Read + Seek + Send> Ext4Volume<R> {
@@ -279,6 +324,48 @@ impl<R: Read + Seek + Send> Ext4Volume<R> {
     {
         let mut reader = self.lock_reader()?;
         operation(&mut reader)
+    }
+
+    /// Return some ext4 details from the superblock
+    pub(crate) fn ext4_details(&self) -> AccessorResult<Ext4Details> {
+        let block = self.superblock();
+        let block_size = u64::from(self.layout.block_size);
+        let blocks = block.blocks_count();
+        let free_blocks = block.free_blocks_count();
+
+        let size = blocks
+            .checked_mul(block_size)
+            .ok_or_else(|| ext4_error("filesystem size overflows"))?;
+        let free_space = free_blocks
+            .checked_mul(block_size)
+            .ok_or_else(|| ext4_error("free space overflows"))?;
+
+        Ok(Ext4Details {
+            inodes_count: block.inodes_count,
+            mount_time: unixepoch_to_iso(block.timestamp(block.mount_time, block.mount_time_high)),
+            write_time: unixepoch_to_iso(block.timestamp(block.write_time, block.write_time_high)),
+            state: block.state().iter().map(|s| s.to_string()).collect(),
+            creator: block.creator().to_string(),
+            inode_size: block.inode_size,
+            uuid: Uuid::from_bytes(block.uuid),
+            volume_name: block.volume_name(),
+            journal_inode: block.journal_inode,
+            created: unixepoch_to_iso(
+                block.timestamp(block.creation_time, block.creation_time_high),
+            ),
+            snapshot_inode: block.snapshot_inode,
+            blocks_count: block.blocks_count(),
+            free_blocks_count: block.free_blocks_count(),
+            mount_count: block.mount_count,
+            mount_path: block.last_mounted(),
+            journal_device: block.journal_device,
+            journal_uuid: Uuid::from_bytes(block.journal_uuid),
+            max_mount_count: block.max_mount_count,
+            first_inode: block.first_inode,
+            size,
+            free_space,
+            block_size,
+        })
     }
 
     /// Size of the filesystem in bytes

@@ -444,9 +444,9 @@ mod tests {
     #[test]
     fn test_resolve_path_on_a_real_image_follows_dotdot_without_listing_it() {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push("tests/test_data/images/ext4/test.img");
+        path.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
 
-        let volume = Ext4Volume::open(File::open(path).unwrap(), "test.img").unwrap();
+        let volume = Ext4Volume::open(File::open(path).unwrap(), "test.raw").unwrap();
         let root = volume.read_inode(2).unwrap();
         assert_eq!(
             names(&read_directory(&volume, 2, &root).unwrap()),

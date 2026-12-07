@@ -179,11 +179,7 @@ mod tests {
 
         json_contains("disk_cli", "disk_partition_", "Partition0");
         json_contains("disk_cli", "disk_boot_", "\"boot_type\":\"none\"");
-        json_contains(
-            "disk_cli",
-            "disk_filesystem_ntfs_",
-            "\"volume_name\":\"test\"",
-        );
+        json_contains("disk_cli", "disk_filesystem_", "\"volume_name\":\"test\"");
         json_contains("disk_cli", "disk_image_", "\"format\":\"Raw\"");
     }
 
@@ -231,7 +227,7 @@ mod tests {
         json_contains("disk_cli_vhdx", "disk_boot_", "\"boot_type\":\"none\"");
         json_contains(
             "disk_cli_vhdx",
-            "disk_filesystem_ntfs_",
+            "disk_filesystem_",
             "\"volume_name\":\"test\"",
         );
         json_contains("disk_cli_vhdx", "disk_image_", "\"format\":\"Vhdx\"");

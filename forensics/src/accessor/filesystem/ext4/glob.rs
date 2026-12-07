@@ -121,8 +121,8 @@ mod tests {
 
     fn image() -> Ext4Fs<File> {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push("tests/test_data/images/ext4/test.img");
-        let volume = Ext4Volume::open(File::open(path).unwrap(), "test.img").unwrap();
+        path.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
+        let volume = Ext4Volume::open(File::open(path).unwrap(), "test.raw").unwrap();
         Ext4Fs::new(volume)
     }
 

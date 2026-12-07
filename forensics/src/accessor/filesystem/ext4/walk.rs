@@ -485,15 +485,15 @@ mod tests {
 
     fn image() -> Ext4Fs<File> {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push("tests/test_data/images/ext4/test.img");
-        let volume = Ext4Volume::open(File::open(path).unwrap(), "test.img").unwrap();
+        path.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
+        let volume = Ext4Volume::open(File::open(path).unwrap(), "test.raw").unwrap();
         Ext4Fs::new(volume)
     }
 
     fn inode_image() -> Ext4Volume<File> {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push("tests/test_data/images/ext4/test.img");
-        Ext4Volume::open(File::open(path).unwrap(), "test.img").unwrap()
+        path.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
+        Ext4Volume::open(File::open(path).unwrap(), "test.raw").unwrap()
     }
 
     fn inner(path: &str) -> InnerPath {
@@ -517,7 +517,7 @@ mod tests {
         FileOptions {
             start_path: String::from("/"),
             depth: Some(depth),
-            source: String::from("ext4:test.img"),
+            source: String::from("ext4:test.raw"),
             ..Default::default()
         }
     }
@@ -534,9 +534,9 @@ mod tests {
         let mut manager = output_manager(name);
         let result = match paths {
             Some(paths) => {
-                fs.walk_labeled(&inner("/"), options, &mut manager, "", "test.img", paths)
+                fs.walk_labeled(&inner("/"), options, &mut manager, "", "test.raw", paths)
             }
-            None => fs.walk(&inner("/"), options, &mut manager, "", "test.img"),
+            None => fs.walk(&inner("/"), options, &mut manager, "", "test.raw"),
         };
         result.unwrap();
 
@@ -581,8 +581,8 @@ mod tests {
         assert_eq!(afile["display_path"], "ext4:/afile");
         assert_eq!(afile["directory"], "/");
 
-        assert_eq!(afile["label"], "test.img");
-        assert_eq!(afile["evidence"], "test.img");
+        assert_eq!(afile["label"], "test.raw");
+        assert_eq!(afile["evidence"], "test.raw");
         assert_eq!(afile["symlink"], "");
         assert_eq!(afile["major"], 0);
         assert_eq!(afile["minor"], 0);

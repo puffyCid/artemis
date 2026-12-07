@@ -809,39 +809,39 @@ mod tests {
 
     #[test]
     fn test_location_ext4() {
-        let test = "ext4:/data/test.img!/test/hello.txt";
+        let test = "ext4:/data/test.raw!/test/hello.txt";
         let result = Location::parse(test).unwrap();
         assert_eq!(result.scheme, Scheme::Ext4);
         assert_eq!(
             result.inner_path.display().to_string().replace("\\", "/"),
             "test/hello.txt"
         );
-        assert_eq!(result.source.unwrap().display(), "/data/test.img");
+        assert_eq!(result.source.unwrap().display(), "/data/test.raw");
 
-        let root = Location::parse("ext4:/data/test.img").unwrap();
+        let root = Location::parse("ext4:/data/test.raw").unwrap();
         assert!(root.inner_path.is_empty());
 
-        let source = Location::parse_source("ext4:/data/test.img").unwrap();
+        let source = Location::parse_source("ext4:/data/test.raw").unwrap();
         assert_eq!(source.scheme, Scheme::Ext4);
         assert!(source.inner_path.is_empty());
-        assert_eq!(source.source.unwrap().display(), "/data/test.img");
+        assert_eq!(source.source.unwrap().display(), "/data/test.raw");
     }
 
     #[test]
     fn test_location_ext4_relative_rejected() {
-        assert!(Location::parse_source("ext4:test.img").is_err());
+        assert!(Location::parse_source("ext4:test.raw").is_err());
     }
 
     #[test]
     fn test_ext4_glob_splits_at_the_bang() {
         let (location, pattern) =
-            Location::split_glob_pattern("ext4:/data/test.img!/test/*").unwrap();
+            Location::split_glob_pattern("ext4:/data/test.raw!/test/*").unwrap();
 
         assert_eq!(location.scheme, Scheme::Ext4);
         assert_eq!(location.inner_path.display(), "test");
         assert_eq!(pattern, "*");
 
-        let (root, pattern) = Location::split_glob_pattern("ext4:/data/test.img!/*").unwrap();
+        let (root, pattern) = Location::split_glob_pattern("ext4:/data/test.raw!/*").unwrap();
         assert!(root.inner_path.is_empty());
         assert_eq!(pattern, "*");
     }

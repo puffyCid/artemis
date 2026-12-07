@@ -555,7 +555,7 @@ mod tests {
     #[test]
     fn test_inspect_logic_ext4_image() {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push("tests/test_data/images/ext4/test.img");
+        path.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
 
         let mut file = File::open(&path).unwrap();
         let size = file.metadata().unwrap().len();

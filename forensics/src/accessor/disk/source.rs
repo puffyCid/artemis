@@ -16,7 +16,10 @@ use crate::{
         },
         error::{AccessorError, AccessorResult},
         filesystem::{
-            ext4::{fs::Ext4Fs, volume::Ext4Volume},
+            ext4::{
+                fs::Ext4Fs,
+                volume::{Ext4Details, Ext4Volume},
+            },
             helper::label::{LabeledPath, PathLabel},
             ntfs::{
                 data::NtfsFs,
@@ -107,6 +110,12 @@ impl DiskSource {
     pub(crate) fn ntfs_details(&self, partition: &DiskPartition) -> AccessorResult<NtfsDetails> {
         let filesystem = open_ntfs(self.open_disk()?, partition)?;
         filesystem.volume.ntfs_details()
+    }
+
+    /// Read EXT4 volume details for one partition
+    pub(crate) fn ext4_details(&self, partition: &DiskPartition) -> AccessorResult<Ext4Details> {
+        let filesystem = open_ext4(self.open_disk()?, partition)?;
+        filesystem.volume.ext4_details()
     }
 
     /// Read the first supported filesystem that contains the correct filepath (`InnerPath`).
@@ -1404,7 +1413,7 @@ mod tests {
 
     fn ext4_image() -> PathBuf {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push("tests/test_data/images/ext4/test.img");
+        path.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
         path
     }
 
@@ -1922,7 +1931,7 @@ mod tests {
     #[test]
     fn test_inspect_logical_ext4() {
         let mut image = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        image.push("tests/test_data/images/ext4/test.img");
+        image.push("tests/test_data/filesystems/ext4/debian/bookworm/test.raw");
 
         let inspection = source(&image).inspect().unwrap();
         let file_size = std::fs::metadata(&image).unwrap().len();

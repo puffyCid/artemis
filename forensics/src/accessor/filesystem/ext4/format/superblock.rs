@@ -15,7 +15,7 @@ use crate::{
 /// <https://github.com/Dicklesworthstone/frankenfs/blob/main/EXISTING_EXT4_BTRFS_STRUCTURE.md>
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SuperBlock {
-    /// Total inode coount
+    /// Total inode count
     pub(crate) inodes_count: u32,
     /// Total block count
     pub(crate) blocks_count_low: u32,
@@ -450,6 +450,16 @@ impl SuperBlock {
     /// Return the volume name
     pub(crate) fn volume_name(&self) -> String {
         extract_utf8_string(&self.volume_name_raw)
+    }
+
+    /// Merge low and high bits associated with Superblock timestamp values
+    pub(crate) fn timestamp(&self, low: u32, high: u8) -> i64 {
+        let high = if self.inode_size > 128 {
+            u64::from(high)
+        } else {
+            0
+        };
+        ((high << 32) | u64::from(low)) as i64
     }
 
     /// Return the last mount path
