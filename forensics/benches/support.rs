@@ -1,7 +1,10 @@
 use forensics::{
     core::artemis_collection,
     structs::{
-        artifacts::os::windows::{AmcacheOptions, JumplistsOptions},
+        artifacts::os::{
+            linux::JournalOptions,
+            windows::{AmcacheOptions, JumplistsOptions},
+        },
         toml::{ArtemisToml, Artifacts, OutputConfig, OutputDestination, OutputFormat},
     },
 };
@@ -29,6 +32,7 @@ pub(crate) struct Case {
 enum Kind {
     Amcache,
     Jumplist,
+    Journal,
 }
 
 /// Benchmark type
@@ -59,6 +63,12 @@ pub(crate) const CASES: &[Case] = &[
         fixture: "tests/test_data/windows/jumplists/win11/automatic/3d2110c4a0cb6d15.automaticDestinations-ms",
         kind: Kind::Jumplist,
         tier: Tier::Smoke,
+    },
+    Case {
+        id: "linux/journal/user-1000",
+        fixture: "tests/test_data/linux/journal/user-1000@e755452aab34485787b6d73f3035fb8c-000000000000068d-0005ff8ae923c73b.journal",
+        kind: Kind::Journal,
+        tier: Tier::Large,
     },
 ];
 
@@ -101,6 +111,13 @@ fn artifacts(case: &Case) -> Artifacts {
         Kind::Jumplist => Artifacts {
             artifact_name: String::from("jumplists"),
             jumplists: Some(JumplistsOptions {
+                alt_dir: Some(path),
+            }),
+            ..Default::default()
+        },
+        Kind::Journal => Artifacts {
+            artifact_name: String::from("journal"),
+            journal: Some(JournalOptions {
                 alt_dir: Some(path),
             }),
             ..Default::default()

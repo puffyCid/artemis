@@ -29,7 +29,7 @@ fn bench_tier(crit: &mut Criterion, name: &str, tier: Tier) {
         group.measurement_time(Duration::from_secs(60));
     }
 
-    for case in support::CASES {
+    for case in cases {
         group.throughput(Throughput::Bytes(fixture_bytes(case)));
         group.bench_function(case.id, |b| {
             let mut count = 0u64;
