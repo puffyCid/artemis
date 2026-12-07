@@ -18,6 +18,8 @@ pub(crate) struct Case {
     pub(crate) id: &'static str,
     /// Path to the benchmark sample
     pub(crate) fixture: &'static str,
+    /// Benchmark type
+    pub(crate) tier: Tier,
     /// Artifact type
     kind: Kind,
 }
@@ -29,22 +31,34 @@ enum Kind {
     Jumplist,
 }
 
+/// Benchmark type
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub(crate) enum Tier {
+    /// Default benchmark. Uses default sample size (100)
+    Smoke,
+    /// Large fixture samples. Runs with 10 samples instead of 100
+    Large,
+}
+
 /// Benchmark supported artifacts
 pub(crate) const CASES: &[Case] = &[
     Case {
         id: "windows/amcache/win81",
         fixture: "tests/test_data/windows/amcache/win81/Amcache.hve",
         kind: Kind::Amcache,
+        tier: Tier::Smoke,
     },
     Case {
         id: "windows/jumplists/win10/custom",
         fixture: "tests/test_data/windows/jumplists/win10/custom/1ced32d74a95c7bc.customDestinations-ms",
         kind: Kind::Jumplist,
+        tier: Tier::Smoke,
     },
     Case {
         id: "windows/jumplists/win11/automatic",
         fixture: "tests/test_data/windows/jumplists/win11/automatic/3d2110c4a0cb6d15.automaticDestinations-ms",
         kind: Kind::Jumplist,
+        tier: Tier::Smoke,
     },
 ];
 

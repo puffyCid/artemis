@@ -1,14 +1,33 @@
+use crate::support::Tier;
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
-
 mod support;
 
 /// Benchmark an artifact with `Criterion`
 fn bench_artifact(crit: &mut Criterion) {
-    let mut group = crit.benchmark_group("artifacts");
+    bench_tier(crit, "smoke", Tier::Smoke);
+    bench_tier(crit, "large", Tier::Large);
+}
+
+fn bench_tier(crit: &mut Criterion, name: &str, tier: Tier) {
+    let cases: Vec<_> = support::CASES
+        .iter()
+        .filter(|case| case.tier == tier)
+        .collect();
+
+    if cases.is_empty() {
+        return;
+    }
+
+    let mut group = crit.benchmark_group(name);
+    if tier == support::Tier::Large {
+        group.sample_size(10);
+        group.measurement_time(Duration::from_secs(60));
+    }
 
     for case in support::CASES {
         group.throughput(Throughput::Bytes(fixture_bytes(case)));
