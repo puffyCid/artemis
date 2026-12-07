@@ -140,6 +140,10 @@ boa = [
 
 # Some benchmarking
 [[bench]]
+name = "criterion_suite"
+harness = false
+
+[[bench]]
 name = "jumplists_benchmark"
 harness = false
 
