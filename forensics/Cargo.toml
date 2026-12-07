@@ -142,11 +142,3 @@ boa = [
 [[bench]]
 name = "criterion_suite"
 harness = false
-
-[[bench]]
-name = "jumplists_benchmark"
-harness = false
-
-[[bench]]
-name = "amcache_benchmark"
-harness = false
