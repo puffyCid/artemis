@@ -338,7 +338,7 @@ impl<R: Read + Seek + Send> Ext4Volume<R> {
             .ok_or_else(|| ext4_error("filesystem size overflows"))?;
         let free_space = free_blocks
             .checked_mul(block_size)
-            .ok_or_else(|| ext4_error("filesystem size overflows"))?;
+            .ok_or_else(|| ext4_error("free space overflows"))?;
 
         Ok(Ext4Details {
             inodes_count: block.inodes_count,
