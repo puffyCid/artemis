@@ -32,17 +32,17 @@ enum Kind {
 /// Benchmark supported artifacts
 pub(crate) const CASES: &[Case] = &[
     Case {
-        id: "windows/amcache/81",
+        id: "windows/amcache/win81",
         fixture: "tests/test_data/windows/amcache/win81/Amcache.hve",
         kind: Kind::Amcache,
     },
     Case {
-        id: "windows/jumplists/custom",
+        id: "windows/jumplists/win10/custom",
         fixture: "tests/test_data/windows/jumplists/win10/custom/1ced32d74a95c7bc.customDestinations-ms",
         kind: Kind::Jumplist,
     },
     Case {
-        id: "windows/jumplists/automatic",
+        id: "windows/jumplists/win/11/automatic",
         fixture: "tests/test_data/windows/jumplists/win11/automatic/3d2110c4a0cb6d15.automaticDestinations-ms",
         kind: Kind::Jumplist,
     },
@@ -66,7 +66,9 @@ pub(crate) fn run(case: &Case, dir: &Path) {
         marker: None,
     };
 
-    artemis_collection(collection).expect(&format!("{}: collection failed", case.id));
+    artemis_collection(collection).unwrap_or_else(|err| {
+        panic!("{}: collection failed: {err}", case.id);
+    });
 
     expect_completed(case, &dir.join("bench"));
 }
@@ -133,18 +135,27 @@ fn expect_completed(case: &Case, out: &Path) {
 /// Read the artifact benchmark report
 fn read_report(case: &Case, out: &Path) -> ReportFile {
     let path = report_path(case, out);
-    let file = File::open(&path).expect(&format!("{}: opening {}", case.id, path.display()));
+    let file = File::open(&path).unwrap_or_else(|err| {
+        panic!("{}: opening {}: {err}", case.id, path.display());
+    });
 
-    serde_json::from_reader(file).expect(&format!("{}: parsing {}", case.id, path.display()))
+    serde_json::from_reader(file).unwrap_or_else(|err| {
+        panic!("{}: parsing {}: {err}", case.id, path.display());
+    })
 }
 
 /// Find the artifact report
 fn report_path(case: &Case, out: &Path) -> PathBuf {
-    let entries = fs::read_dir(out).expect(&format!("{}: directory {}", case.id, out.display()));
+    let entries = fs::read_dir(out).unwrap_or_else(|err| {
+        panic!("{}: reading {}: {err}", case.id, out.display());
+    });
     let mut found = Vec::new();
 
     for entry in entries {
-        let entry_value = entry.expect(&format!("{}: reading {}", case.id, out.display()));
+        let entry_value = entry.unwrap_or_else(|err| {
+            panic!("{}: reading {}: {err}", case.id, out.display());
+        });
+
         let path = entry_value.path();
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
