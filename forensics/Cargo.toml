@@ -145,3 +145,7 @@ boa = [
 [[bench]]
 name = "criterion_suite"
 harness = false
+
+[[bench]]
+name = "gungraun_suite"
+harness = false
