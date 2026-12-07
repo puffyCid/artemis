@@ -42,7 +42,7 @@ pub(crate) const CASES: &[Case] = &[
         kind: Kind::Jumplist,
     },
     Case {
-        id: "windows/jumplists/win/11/automatic",
+        id: "windows/jumplists/win11/automatic",
         fixture: "tests/test_data/windows/jumplists/win11/automatic/3d2110c4a0cb6d15.automaticDestinations-ms",
         kind: Kind::Jumplist,
     },
@@ -119,15 +119,14 @@ struct ArtifactRunFile {
 fn expect_completed(case: &Case, out: &Path) {
     let report = read_report(case, out);
 
-    let completed = report
-        .artifact_runs
-        .iter()
-        .any(|run| run.status == "completed" && run.record_count > 0);
+    let runs = report.artifact_runs;
+    let completed = runs.len() == 1 && runs[0].status == "completed" && runs[0].record_count > 0;
 
     if !completed {
+        let log = read_log(case, out);
         panic!(
-            "{}: expected a completed run with records, got {:?}",
-            case.id, report.artifact_runs
+            "{}: expected a completed run with records, got {runs:?}. Logs: \n {log}",
+            case.id
         );
     }
 }
@@ -142,6 +141,43 @@ fn read_report(case: &Case, out: &Path) -> ReportFile {
     serde_json::from_reader(file).unwrap_or_else(|err| {
         panic!("{}: parsing {}: {err}", case.id, path.display());
     })
+}
+
+/// Read associated log file for the artifact run
+fn read_log(case: &Case, out: &Path) -> String {
+    let entries = fs::read_dir(out).unwrap_or_else(|err| {
+        panic!("{}: reading {}: {err}", case.id, out.display());
+    });
+
+    let mut logs = Vec::new();
+
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|err| {
+            panic!("{}: reading {}: {err}", case.id, out.display());
+        });
+
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+
+        if name.starts_with("artemis_") && name.ends_with(".jsonl") {
+            logs.push(path);
+        }
+    }
+
+    if logs.is_empty() {
+        return String::from("no collection log");
+    }
+
+    logs.iter()
+        .map(|path| {
+            fs::read_to_string(path).unwrap_or_else(|err| {
+                panic!("{}: reading {}: {err}", case.id, path.display());
+            })
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Find the artifact report
