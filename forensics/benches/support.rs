@@ -45,6 +45,7 @@ pub(crate) enum Tier {
 }
 
 /// Benchmark supported artifacts
+/// ID format is `<group>/<id>`: `smoke` or `large`, then case id.
 pub(crate) const CASES: &[Case] = &[
     Case {
         id: "windows/amcache/win81",
@@ -68,7 +69,7 @@ pub(crate) const CASES: &[Case] = &[
         id: "linux/journal/user-1000",
         fixture: "tests/test_data/linux/journal/user-1000@e755452aab34485787b6d73f3035fb8c-000000000000068d-0005ff8ae923c73b.journal",
         kind: Kind::Journal,
-        tier: Tier::Large,
+        tier: Tier::Smoke,
     },
 ];
 
