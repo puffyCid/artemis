@@ -46,7 +46,7 @@ jobs:
             HEAD_SHA: ${{ github.event.pull_request.head.sha }}
             BASE_SHA: ${{ github.event.pull_request.base.sha }}
 
-        run: just _ci_pr_bencher CI_Criterion $BRANCH
+        run: just _ci_pr_bencher CI_Criterion ${BRANCH} ${HEAD_SHA} ${BASE_SHA}
       - name: Track base PR benchmarks with Bencher via Gungraun
         env:
             BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
@@ -55,4 +55,4 @@ jobs:
             HEAD_SHA: ${{ github.event.pull_request.head.sha }}
             BASE_SHA: ${{ github.event.pull_request.base.sha }}
 
-        run: just _ci_pr_benchergg CI_Gungraun $BRANCH
+        run: just _ci_pr_benchergg CI_Gungraun ${BRANCH} ${HEAD_SHA} ${BASE_SHA}

@@ -158,12 +158,12 @@ _ci_benchergg testbed branch:
 
 # Benchmark forensic artifact(s) on CI with bencher on PRs
 [group('performance')]
-_ci_pr_bencher testbed branch:
+_ci_pr_bencher testbed branch hash start start_hash::
   @bencher run --project artemis --branch {{branch}} --hash {{hash}} --start-point {{start}} --start-point-hash {{start_hash}} --start-point-clone-thresholds --start-point-reset --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_criterion --github-actions "${GH_TOKEN}" --error-on-alert "cargo bench -p forensics --bench criterion_suite"
 
 # Benchmark with Gungraun instruction counts on CI with bencher on PRs
 [group('performance')]
-_ci_pr_benchergg testbed branch:
+_ci_pr_benchergg testbed branch hash start start_hash::
   @bencher run --project artemis --branch {{branch}} --hash {{hash}} --start-point {{start}} --start-point-hash {{start_hash}} --start-point-clone-thresholds --start-point-reset --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_gungraun --threshold-measure instructions --threshold-metric value --threshold-test percentage --threshold-upper-boundary 0.05 --github-actions "${GH_TOKEN}" --error-on-alert "GUNGRAUN_OUTPUT_FORMAT=json cargo bench -p forensics --bench gungraun_suite"
 
 # Just build the artemis binary
