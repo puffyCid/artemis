@@ -166,6 +166,16 @@ _ci_pr_bencher testbed branch hash start start_hash:
 _ci_pr_benchergg testbed branch hash start start_hash:
   @bencher run --project artemis --branch {{branch}} --hash {{hash}} --start-point {{start}} --start-point-hash {{start_hash}} --start-point-clone-thresholds --start-point-reset --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_gungraun --threshold-measure instructions --threshold-metric value --threshold-test percentage --threshold-upper-boundary 0.05 --github-actions "${GH_TOKEN}" --error-on-alert "GUNGRAUN_OUTPUT_FORMAT=json cargo bench -p forensics --bench gungraun_suite"
 
+# Benchmark CLI Compile Times
+[group('performance')]
+_ci_cli branch:
+  @bencher run --project artemis --branch {{branch}} run --build-time --adapter json --key "${BENCHER_API_KEY}" --github-actions "${GH_TOKEN}" "cd cli && cargo build --release"
+
+# Benchmark CLI Size
+[group('performance')]
+_ci_cli_size:
+  @bencher run --project artemis --branch {{branch}} run --file-size --adapter json --key "${BENCHER_API_KEY}" --github-actions "${GH_TOKEN}" "cd cli && cargo build --release"
+
 # Just build the artemis binary
 [group('features')]
 cli:
