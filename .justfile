@@ -146,6 +146,16 @@ bench filter="":
 benchgg filter="":
   cargo bench -p forensics --bench gungraun_suite -- {{filter}}
 
+# Benchmark forensic artifact(s) on CI with bencher
+[group('performance')]
+_ci_bencher testbed branch:
+  @bencher run --project artemis --branch {{branch}} --key "${BENCHER_API_KEY}" --branch main --testbed {{testbed}} --adapter rust_criterion --github-actions ${GH_TOKEN} "cargo bench -p forensics --bench criterion_suite"
+
+# Benchmark with Gungraun instruction counts on CI with bencher
+[group('performance')]
+_ci_benchergg testbed branch:
+  @bencher run --project artemis --branch {{branch}} --key "${BENCHER_API_KEY}" --branch main --testbed {{testbed}} --adapter rust_gungraun --threshold-measure instructions --threshold-metric value --threshold-test percentage --threshold-upper-boundary 0.05 --github-actions ${GH_TOKEN} "GUNGRAUN_OUTPUT_FORMAT=json cargo bench -p forensics --bench gungraun_suite"
+
 # Just build the artemis binary
 [group('features')]
 cli:
