@@ -111,10 +111,14 @@ windows-sys = { version = "0.101.0", default-features = false, features = [
 
 # Dependencies for tests
 [dev-dependencies]
-httpmock = "0.9.0"
-criterion = "0.8.2"
 serde = { workspace = true }
 serde_json = { workspace = true }
+httpmock = "0.9.0"
+criterion = "0.8.2"
+
+# Has to be named divan. Otherwise the crate work O.o
+# https://github.com/CodSpeedHQ/codspeed-rust/tree/main/crates/divan_compat#installation
+divan = { package = "codspeed-divan-compat", version = "6.1.0" }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gungraun = "0.20.1"
@@ -148,4 +152,8 @@ harness = false
 
 [[bench]]
 name = "gungraun_suite"
+harness = false
+
+[[bench]]
+name = "divan_suite"
 harness = false

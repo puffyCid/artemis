@@ -24,3 +24,4 @@ rules:
       - zizmorcore/zizmor-action
       - bencherdev/bencher
       - gungraun/setup-gungraun
+      - CodSpeedHQ/action

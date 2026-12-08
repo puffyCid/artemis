@@ -134,7 +134,7 @@ filesystem: (_test "filesystem::")
 [group('testing')]
 timeline: (_test "timeline::")
 
-# Benchmark forensic artifact(s). Can filter by supported artifacts, for example "amcache"
+# Benchmark with Criterion. Can filter by supported artifacts, for example "amcache"
 [group('performance')]
 bench filter="":
   cargo bench -p forensics --bench criterion_suite -- {{filter}}
@@ -146,7 +146,12 @@ bench filter="":
 benchgg filter="":
   cargo bench -p forensics --bench gungraun_suite -- {{filter}}
 
-# Benchmark forensic artifact(s) on CI with bencher
+# Benchmark with Divan. Can filter by supported artifacts, for example "amcache"
+[group('performance')]
+benchdivan filter="":
+  cargo bench -p forensics --bench divan_suite -- {{filter}}
+
+# Benchmark with Criterion on CI with bencher
 [group('performance')]
 _ci_bencher testbed branch:
   @bencher run --project artemis --branch {{branch}} --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_criterion --github-actions ${GH_TOKEN} --error-on-alert "cargo bench -p forensics --bench criterion_suite"
@@ -154,9 +159,9 @@ _ci_bencher testbed branch:
 # Benchmark with Gungraun instruction counts on CI with bencher
 [group('performance')]
 _ci_benchergg testbed branch:
-  @bencher run --project artemis --branch {{branch}} --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_gungraun --threshold-measure instructions --threshold-metric value --threshold-test percentage --threshold-upper-boundary 0.05 --github-actions ${GH_TOKEN} --error-on-alert "GUNGRAUN_OUTPUT_FORMAT=json cargo bench -p forensics --bench gungraun_suite"
+  @bencher run --project artemis --ci-only-thresholds --branch {{branch}} --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_gungraun --threshold-measure instructions --threshold-metric value --threshold-test percentage --threshold-upper-boundary 0.05 --github-actions ${GH_TOKEN} --error-on-alert "GUNGRAUN_OUTPUT_FORMAT=json cargo bench -p forensics --bench gungraun_suite"
 
-# Benchmark forensic artifact(s) on CI with bencher on PRs
+# Benchmark with Criterion on CI with bencher on PRs
 [group('performance')]
 _ci_pr_bencher testbed branch hash start start_hash:
   @bencher run --project artemis --branch {{branch}} --hash {{hash}} --start-point {{start}} --start-point-hash {{start_hash}} --start-point-clone-thresholds --start-point-reset --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_criterion --github-actions "${GH_TOKEN}" --error-on-alert "cargo bench -p forensics --bench criterion_suite"
@@ -164,7 +169,7 @@ _ci_pr_bencher testbed branch hash start start_hash:
 # Benchmark with Gungraun instruction counts on CI with bencher on PRs
 [group('performance')]
 _ci_pr_benchergg testbed branch hash start start_hash:
-  @bencher run --project artemis --branch {{branch}} --hash {{hash}} --start-point {{start}} --start-point-hash {{start_hash}} --start-point-clone-thresholds --start-point-reset --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_gungraun --threshold-measure instructions --threshold-metric value --threshold-test percentage --threshold-upper-boundary 0.05 --github-actions "${GH_TOKEN}" --error-on-alert "GUNGRAUN_OUTPUT_FORMAT=json cargo bench -p forensics --bench gungraun_suite"
+  @bencher run --project artemis --ci-only-thresholds --branch {{branch}} --hash {{hash}} --start-point {{start}} --start-point-hash {{start_hash}} --start-point-clone-thresholds --start-point-reset --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_gungraun --threshold-measure instructions --threshold-metric value --threshold-test percentage --threshold-upper-boundary 0.05 --github-actions "${GH_TOKEN}" --error-on-alert "GUNGRAUN_OUTPUT_FORMAT=json cargo bench -p forensics --bench gungraun_suite"
 
 # Benchmark CLI Compile Times
 [group('performance')]
@@ -195,11 +200,6 @@ tiny:
 [group('features')]
 duck:
   cd cli && cargo build --release --all-features
-
-# Just build the artemis binary and enable profiling
-[group('features')]
-profile:
-  cd cli && cargo build --profile profile
 
 # Just build the forensics library
 [group('features')]

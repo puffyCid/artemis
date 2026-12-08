@@ -5,10 +5,6 @@ resolver = "3"
 [profile.release]
 strip = true
 
-[profile.profile]
-inherits = "release"
-strip = false
-
 [profile.bench]
 inherits = "release"
 debug = true
