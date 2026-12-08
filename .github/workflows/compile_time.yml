@@ -37,6 +37,5 @@ jobs:
         env:
             BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-            BRANCH: ${{ github.head_ref }}
 
-        run: just _ci_cli ${BRANCH}
+        run: just _ci_cli main
