@@ -1,9 +1,8 @@
 name: Artemis Compile Time with Bencher
 
 on:
-  pull_request:
-    branches:
-      - "main"
+  push:
+    branches: main
 
 permissions: {}
 
@@ -18,11 +17,9 @@ jobs:
   benchmark_base_branch:
     name: Continuous Compile Time with Bencher
     # From Bencher docs: "DO NOT REMOVE: For handling Fork PRs see Pull Requests from Forks"
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       checks: write # publish benchmark reports
-      pull-requests: write # publish code coverage reports
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
