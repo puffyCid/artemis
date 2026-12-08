@@ -1,3 +1,7 @@
+use std::{fs, path::PathBuf};
+
+use divan::counter::BytesCount;
+
 use crate::support::{BenchDir, CASES, Tier, run};
 
 mod support;
@@ -10,6 +14,14 @@ fn case_ids(tier: Tier) -> impl Iterator<Item = &'static str> {
         .map(|case| case.id)
 }
 
+/// Byte size of the fixture file.
+fn fixture_bytes(case: &support::Case) -> u64 {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(case.fixture);
+    fs::metadata(&path)
+        .unwrap_or_else(|err| panic!("{}: fixture {}: {err}", case.id, path.display()))
+        .len()
+}
+
 /// Run Divan benchmarks
 fn run_case(bencher: divan::Bencher, id: &str) {
     let case = CASES
@@ -19,6 +31,7 @@ fn run_case(bencher: divan::Bencher, id: &str) {
 
     let mut count = 0u64;
     bencher
+        .counter(BytesCount::new(fixture_bytes(case)))
         .with_inputs(|| {
             count += 1;
             BenchDir::new(count)
@@ -36,7 +49,7 @@ fn smoke(bencher: divan::Bencher, id: &str) {
 }
 
 /// Run slower benchmarks
-#[divan::bench(args = case_ids(Tier::Large))]
+#[divan::bench(sample_count = 10, args = case_ids(Tier::Large))]
 fn large(bencher: divan::Bencher, id: &str) {
     run_case(bencher, id);
 }
