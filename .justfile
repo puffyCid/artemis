@@ -196,11 +196,6 @@ tiny:
 duck:
   cd cli && cargo build --release --all-features
 
-# Just build the artemis binary and enable profiling
-[group('features')]
-profile:
-  cd cli && cargo build --profile profile
-
 # Just build the forensics library
 [group('features')]
 forensics:
