@@ -75,6 +75,7 @@ pub enum OutputFormat {
     Xml,
     Parquet,
     Sqlite,
+    Discard,
     #[cfg(feature = "duck")]
     Duckdb,
 }

@@ -1,5 +1,6 @@
 pub(crate) mod artifact_encoder;
 mod csv;
+mod discard;
 #[cfg(feature = "duck")]
 mod duckdb;
 pub(crate) mod factory;

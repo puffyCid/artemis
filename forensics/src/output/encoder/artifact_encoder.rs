@@ -2,6 +2,7 @@ use crate::output::{
     context::ArtifactContext,
     encoder::{
         csv::CsvEncoder,
+        discard::DiscardEncoder,
         json::JsonEncoder,
         jsonl::JsonlEncoder,
         parquet::{ParquetEncoder, ParquetWriter},
@@ -124,6 +125,8 @@ pub(crate) enum Encoder {
     Parquet(ParquetEncoder),
     /// Sqlite encoder
     Sqlite(SqliteEncoder),
+    /// Discard encoder
+    Discard(DiscardEncoder),
     /// Duckdb encoder
     #[cfg(feature = "duck")]
     Duckdb(DuckEncoder),
@@ -141,6 +144,7 @@ impl Encoder {
             Self::Xml(encoder) => encoder.extension(),
             Self::Parquet(encoder) => encoder.extension(),
             Self::Sqlite(encoder) => encoder.extension(),
+            Self::Discard(encoder) => encoder.extension(),
             #[cfg(feature = "duck")]
             Self::Duckdb(encoder) => encoder.extension(),
         }
@@ -159,6 +163,7 @@ impl Encoder {
             Self::Xml(encoder) => encoder.mime_type(),
             Self::Parquet(encoder) => encoder.mime_type(),
             Self::Sqlite(encoder) => encoder.mime_type(),
+            Self::Discard(encoder) => encoder.mime_type(),
             #[cfg(feature = "duck")]
             Self::Duckdb(encoder) => encoder.mime_type(),
         }
@@ -180,6 +185,7 @@ impl Encoder {
             Self::Timeline(encoder) => encoder.encode(records, writer, context),
             Self::Text(encoder) => encoder.encode(records, writer, context),
             Self::Xml(encoder) => encoder.encode(records, writer, context),
+            Self::Discard(encoder) => encoder.encode(records, writer, context),
             Self::Parquet(_) => Err(OutputError::Encode(String::from(
                 "parquet output is streamed; use 'encode_stream' instead",
             ))),
@@ -220,7 +226,8 @@ impl Encoder {
             | Encoder::Jsonl(_)
             | Encoder::Timeline(_)
             | Encoder::Csv(_)
-            | Encoder::Xml(_) => EncoderMode::Chunked,
+            | Encoder::Xml(_)
+            | Encoder::Discard(_) => EncoderMode::Chunked,
             Encoder::Parquet(_) => EncoderMode::Streamed,
             Encoder::Sqlite(_) => EncoderMode::SharedStream,
             #[cfg(feature = "duck")]
