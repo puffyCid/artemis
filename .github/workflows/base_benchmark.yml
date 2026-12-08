@@ -17,6 +17,7 @@ jobs:
   benchmark_base_branch:
     name: Continuous Benchmarking with Bencher on main
     permissions:
+      contents: read
       checks: write # publish benchmark reports
     runs-on: ubuntu-latest
     steps:
