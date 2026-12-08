@@ -115,7 +115,10 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 httpmock = "0.9.0"
 criterion = "0.8.2"
-divan = "0.1.21"
+
+# Has to be named divan. Otherwise the crate work O.o
+# https://github.com/CodSpeedHQ/codspeed-rust/tree/main/crates/divan_compat#installation
+divan = { package = "codspeed-divan-compat", version = "6.1.0" }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gungraun = "0.20.1"

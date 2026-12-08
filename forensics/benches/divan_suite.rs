@@ -1,8 +1,6 @@
-use std::{fs, path::PathBuf};
-
-use divan::counter::BytesCount;
-
 use crate::support::{BenchDir, CASES, Tier, run};
+use divan::{Bencher, counter::BytesCount};
+use std::{fs, path::PathBuf};
 
 mod support;
 
@@ -23,7 +21,7 @@ fn fixture_bytes(case: &support::Case) -> u64 {
 }
 
 /// Run Divan benchmarks
-fn run_case(bencher: divan::Bencher, id: &str) {
+fn run_case(bencher: Bencher, id: &str) {
     let case = CASES
         .iter()
         .find(|case| case.id == id)
@@ -44,13 +42,13 @@ fn run_case(bencher: divan::Bencher, id: &str) {
 
 /// Run fast benchmarks
 #[divan::bench(args = case_ids(Tier::Smoke))]
-fn smoke(bencher: divan::Bencher, id: &str) {
+fn smoke(bencher: Bencher, id: &str) {
     run_case(bencher, id);
 }
 
 /// Run slower benchmarks
 #[divan::bench(sample_count = 10, args = case_ids(Tier::Large))]
-fn large(bencher: divan::Bencher, id: &str) {
+fn large(bencher: Bencher, id: &str) {
     run_case(bencher, id);
 }
 
