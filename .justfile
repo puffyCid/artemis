@@ -134,7 +134,7 @@ filesystem: (_test "filesystem::")
 [group('testing')]
 timeline: (_test "timeline::")
 
-# Benchmark forensic artifact(s). Can filter by supported artifacts, for example "amcache"
+# Benchmark with Criterion. Can filter by supported artifacts, for example "amcache"
 [group('performance')]
 bench filter="":
   cargo bench -p forensics --bench criterion_suite -- {{filter}}
@@ -145,6 +145,11 @@ bench filter="":
 [group('performance')]
 benchgg filter="":
   cargo bench -p forensics --bench gungraun_suite -- {{filter}}
+
+# Benchmark with Divan. Can filter by supported artifacts, for example "amcache"
+[group('performance')]
+benchdivan filter="":
+  cargo bench -p forensics --bench divan_suite -- {{filter}}
 
 # Benchmark forensic artifact(s) on CI with bencher
 [group('performance')]
