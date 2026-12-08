@@ -169,12 +169,12 @@ _ci_pr_benchergg testbed branch hash start start_hash:
 # Benchmark CLI Compile Times
 [group('performance')]
 _ci_cli branch:
-  @bencher run --project artemis --branch {{branch}} run --build-time --adapter json --key "${BENCHER_API_KEY}" --github-actions "${GH_TOKEN}" "cd cli && cargo build --release"
+  @bencher run --project artemis --branch {{branch}} --build-time --adapter json --key "${BENCHER_API_KEY}" --github-actions "${GH_TOKEN}" "cd cli && cargo build --release"
 
 # Benchmark CLI Size
 [group('performance')]
-_ci_cli_size:
-  @bencher run --project artemis --branch {{branch}} run --file-size --adapter json --key "${BENCHER_API_KEY}" --github-actions "${GH_TOKEN}" "cd cli && cargo build --release"
+_ci_cli_size branch:
+  @bencher run --project artemis --branch {{branch}} --file-size target/release/artemis --adapter json --key "${BENCHER_API_KEY}" --github-actions "${GH_TOKEN}" "cd cli && cargo build --release"
 
 # Just build the artemis binary
 [group('features')]
