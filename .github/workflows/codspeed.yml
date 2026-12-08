@@ -31,7 +31,7 @@ jobs:
       - name: Update Rust toolchain
         run: rustup upgrade
       - name: Install CodSpeed
-        run: cargo install cargo-codspeed --locked
+        run: cargo install cargo-codspeed --version 6.1.0 --locked
       - name: Build the benchmark target(s)
         run: cargo codspeed build -p forensics --bench divan_suite
       - name: Run the benchmarks
