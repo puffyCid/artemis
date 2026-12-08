@@ -113,6 +113,11 @@ windows-sys = { version = "0.101.0", default-features = false, features = [
 [dev-dependencies]
 httpmock = "0.9.0"
 criterion = "0.8.2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gungraun = "0.20.1"
 
 [build-dependencies]
 vergen = { version = "10.1.0", features = ["build", "rustc"] }
@@ -138,25 +143,9 @@ boa = [
 
 # Some benchmarking
 [[bench]]
-name = "macho_benchmark"
+name = "criterion_suite"
 harness = false
 
 [[bench]]
-name = "shimcache_benchmark"
-harness = false
-
-[[bench]]
-name = "userassist_benchmark"
-harness = false
-
-[[bench]]
-name = "bits_benchmark"
-harness = false
-
-[[bench]]
-name = "jumplists_benchmark"
-harness = false
-
-[[bench]]
-name = "amcache_benchmark"
+name = "gungraun_suite"
 harness = false

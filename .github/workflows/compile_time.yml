@@ -1,0 +1,41 @@
+name: Artemis Compile Time with Bencher
+
+on:
+  push:
+    branches: main
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  benchmark_base_branch:
+    name: Continuous Compile Time with Bencher
+    # From Bencher docs: "DO NOT REMOVE: For handling Fork PRs see Pull Requests from Forks"
+    permissions:
+      contents: read
+      checks: write # publish benchmark reports
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Update Rust toolchain
+        run: rustup upgrade
+      - name: Install just runner
+        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+        with:
+          tool: just
+      - name: Setup Bencher
+        uses: bencherdev/bencher@c1af422ce465c0caec8070ec00e1966ba24c0ef1 # v0.6.19
+      - name: Compile Artemis
+        env:
+            BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
+            GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+        run: just _ci_cli main

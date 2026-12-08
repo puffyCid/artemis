@@ -50,24 +50,6 @@ eventlogs: (_test "artifacts::os::windows::eventlogs")
 [group('artifacts')]
 mft: (_test "artifacts::os::windows::mft")
 
-# Test only the JavaScript runtime
-runtime: (_test "runtime::")
-
-# Test only the Output workflow
-output: (_test "--features duck output::")
-
-# Test only the Accessor workflow
-accessor: (_test "accessor::")
-
-# Test only the Disk Info workflow
-disk: (_test "disks::")
-
-# Test only the FileSystem functions
-filesystem: (_test "filesystem::")
-
-# Test only the timelining functions
-timeline: (_test "timeline::")
-
 # Test all the Windows artifacts
 [group('os')]
 windows: (_test "artifacts::os::windows")
@@ -97,14 +79,17 @@ _ci_release_cross target:
   cross build --profile release-action --bin artemis --target {{target}}
 
 # Test the entire artemis project
+[group('testing')]
 test:
   cargo test --release
 
 # Test the entire artemis project using nextest
+[group('testing')]
 nextest:
   cargo nextest run --release --all-features
 
 # Run End to End tests
+[group('testing')]
 end2end:
   cargo test --no-run --release
   cargo test --release --test amcache_tester
@@ -124,6 +109,72 @@ end2end:
   cargo test --release --test fsevents_tester
   cargo test --release --test loginitems_tester
   cargo test --release --test logon_tester
+
+# Test only the JavaScript runtime
+[group('testing')]
+runtime: (_test "runtime::")
+
+# Test only the Output workflow
+[group('testing')]
+output: (_test "--features duck output::")
+
+# Test only the Accessor workflow
+[group('testing')]
+accessor: (_test "accessor::")
+
+# Test only the Disk Info workflow
+[group('testing')]
+disk: (_test "disks::")
+
+# Test only the FileSystem functions
+[group('testing')]
+filesystem: (_test "filesystem::")
+
+# Test only the timelining functions
+[group('testing')]
+timeline: (_test "timeline::")
+
+# Benchmark forensic artifact(s). Can filter by supported artifacts, for example "amcache"
+[group('performance')]
+bench filter="":
+  cargo bench -p forensics --bench criterion_suite -- {{filter}}
+
+  @echo "Output is under target/criterion"
+
+# Benchmark with Gungraun instruction counts. Requires Linux and Valgrind installed. Can filter by supported artifacts, for example "*amcache*"
+[group('performance')]
+benchgg filter="":
+  cargo bench -p forensics --bench gungraun_suite -- {{filter}}
+
+# Benchmark forensic artifact(s) on CI with bencher
+[group('performance')]
+_ci_bencher testbed branch:
+  @bencher run --project artemis --branch {{branch}} --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_criterion --github-actions ${GH_TOKEN} --error-on-alert "cargo bench -p forensics --bench criterion_suite"
+
+# Benchmark with Gungraun instruction counts on CI with bencher
+[group('performance')]
+_ci_benchergg testbed branch:
+  @bencher run --project artemis --branch {{branch}} --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_gungraun --threshold-measure instructions --threshold-metric value --threshold-test percentage --threshold-upper-boundary 0.05 --github-actions ${GH_TOKEN} --error-on-alert "GUNGRAUN_OUTPUT_FORMAT=json cargo bench -p forensics --bench gungraun_suite"
+
+# Benchmark forensic artifact(s) on CI with bencher on PRs
+[group('performance')]
+_ci_pr_bencher testbed branch hash start start_hash:
+  @bencher run --project artemis --branch {{branch}} --hash {{hash}} --start-point {{start}} --start-point-hash {{start_hash}} --start-point-clone-thresholds --start-point-reset --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_criterion --github-actions "${GH_TOKEN}" --error-on-alert "cargo bench -p forensics --bench criterion_suite"
+
+# Benchmark with Gungraun instruction counts on CI with bencher on PRs
+[group('performance')]
+_ci_pr_benchergg testbed branch hash start start_hash:
+  @bencher run --project artemis --branch {{branch}} --hash {{hash}} --start-point {{start}} --start-point-hash {{start_hash}} --start-point-clone-thresholds --start-point-reset --key "${BENCHER_API_KEY}" --testbed {{testbed}} --adapter rust_gungraun --threshold-measure instructions --threshold-metric value --threshold-test percentage --threshold-upper-boundary 0.05 --github-actions "${GH_TOKEN}" --error-on-alert "GUNGRAUN_OUTPUT_FORMAT=json cargo bench -p forensics --bench gungraun_suite"
+
+# Benchmark CLI Compile Times
+[group('performance')]
+_ci_cli branch:
+  @bencher run --project artemis --branch {{branch}} --build-time --adapter json --key "${BENCHER_API_KEY}" --github-actions "${GH_TOKEN}" "cd cli && cargo build --release"
+
+# Benchmark CLI Size
+[group('performance')]
+_ci_cli_size branch:
+  @bencher run --project artemis --branch {{branch}} --file-size target/release/artemis --adapter json --key "${BENCHER_API_KEY}" --github-actions "${GH_TOKEN}" "cd cli && cargo build --release"
 
 # Just build the artemis binary
 [group('features')]

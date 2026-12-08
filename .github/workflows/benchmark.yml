@@ -1,0 +1,60 @@
+name: Artemis PR Benchmarks with Bencher
+
+on:
+  pull_request:
+    branches:
+      - "main"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  benchmark_base_branch:
+    name: Continuous Benchmarking PRs with Bencher
+    # From Bencher docs: "DO NOT REMOVE: For handling Fork PRs see Pull Requests from Forks"
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      checks: write # publish benchmark reports
+      pull-requests: write # publish code coverage reports
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Update Rust toolchain
+        run: rustup upgrade
+      - name: Install just runner
+        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+        with:
+          tool: just
+      - name: Install Gungraun
+        uses: gungraun/setup-gungraun@62591572561bb2f4ed2ae300b8a8bea99ea8ddaf # v1.1.3
+      - name: Setup Bencher
+        uses: bencherdev/bencher@c1af422ce465c0caec8070ec00e1966ba24c0ef1 # v0.6.19
+      - name: Track base PR benchmarks with Bencher via Criterion
+        env:
+            BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
+            GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            BRANCH: ${{ github.head_ref }}
+            HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+            BASE_SHA: ${{ github.event.pull_request.base.sha }}
+            BASE_REF: ${{ github.base_ref }}
+
+        run: just _ci_pr_bencher CI_Criterion ${BRANCH} ${HEAD_SHA} ${BASE_REF} ${BASE_SHA}
+      - name: Track base PR benchmarks with Bencher via Gungraun
+        env:
+            BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
+            GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            BRANCH: ${{ github.head_ref }}
+            HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+            BASE_SHA: ${{ github.event.pull_request.base.sha }}
+            BASE_REF: ${{ github.base_ref }}
+
+        run: just _ci_pr_benchergg CI_Gungraun ${BRANCH} ${HEAD_SHA} ${BASE_REF} ${BASE_SHA}
