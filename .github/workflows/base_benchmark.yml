@@ -39,10 +39,10 @@ jobs:
             BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-        run: just _ci_bencher base main
+        run: just _ci_bencher CI_Criterion main
       - name: Track base branch benchmarks with Bencher via Gungraun
         env:
             BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-        run: just _ci_benchergg base main
+        run: just _ci_benchergg CI_Gungraun main
