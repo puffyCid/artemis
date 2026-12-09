@@ -72,8 +72,12 @@ impl ArtifactRunReport {
             self.output_count = self.output_files.len();
         }
 
-        self.record_count += record_count;
+        self.add_records(record_count);
+    }
 
+    /// Add parsed artifact entries total record count and update last run time
+    pub(crate) fn add_records(&mut self, record_count: usize) {
+        self.record_count += record_count;
         let last_run_epoch = time_now();
         self.last_run = unixepoch_to_iso(last_run_epoch as i64);
         self.last_run_epoch = last_run_epoch;
