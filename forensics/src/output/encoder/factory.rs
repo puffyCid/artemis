@@ -30,8 +30,8 @@ pub(crate) fn build_encoder(config: &OutputConfig) -> Encoder {
 #[cfg(test)]
 mod tests {
     use crate::output::encoder::{
-        artifact_encoder::Encoder, csv::CsvEncoder, factory::build_encoder, json::JsonEncoder,
-        jsonl::JsonlEncoder, text::TextEncoder,
+        artifact_encoder::Encoder, csv::CsvEncoder, discard::DiscardEncoder,
+        factory::build_encoder, json::JsonEncoder, jsonl::JsonlEncoder, text::TextEncoder,
     };
     use crate::structs::toml::{OutputConfig, OutputFormat};
 
@@ -43,6 +43,8 @@ mod tests {
         assert_eq!(build_encoder(&output), Encoder::Csv(CsvEncoder));
         output.format = OutputFormat::Json;
         assert_eq!(build_encoder(&output), Encoder::Json(JsonEncoder));
+        output.format = OutputFormat::Discard;
+        assert_eq!(build_encoder(&output), Encoder::Discard(DiscardEncoder));
     }
 
     #[test]

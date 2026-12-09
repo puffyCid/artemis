@@ -494,7 +494,7 @@ impl OutputManager {
         self.artifact_runs.push(run);
     }
 
-    /// Throw way parsed artifact data
+    /// Throw away parsed artifact data
     fn discard_artifact<T: Serialize>(
         &mut self,
         artifact_name: &str,
@@ -1397,5 +1397,79 @@ mod tests {
         assert!(!duck_files.is_empty());
         assert!(!report_files.is_empty());
         assert!(!log_files.is_empty());
+    }
+
+    #[test]
+    fn test_output_manager_discard() {
+        let name = String::from("manager_discard");
+        let config = OutputConfig {
+            name,
+            endpoint_id: String::from("test"),
+            collection_id: 0,
+            directory: PathBuf::from("./tmp"),
+            destination: OutputDestination::Local,
+            format: OutputFormat::Discard,
+            ..Default::default()
+        };
+
+        let mut manage = OutputManager::new(config).unwrap();
+        let options = json!({"alt_file": "sample"});
+        let mut first = VecRecordStream::new(vec![
+            Record::Json(JsonRecord::new(Map::from_iter([(
+                String::from("path"),
+                "/tmp/one.txt".into(),
+            )]))),
+            Record::Json(JsonRecord::new(Map::from_iter([(
+                String::from("path"),
+                "/tmp/two.txt".into(),
+            )]))),
+        ]);
+
+        let mut second = VecRecordStream::new(vec![Record::Json(JsonRecord::new(Map::from_iter(
+            [(String::from("path"), "/tmp/three.txt".into())],
+        )))]);
+
+        manage
+            .write_artifact("prefetch", &options, &mut first)
+            .unwrap();
+        manage
+            .write_artifact("prefetch", &options, &mut second)
+            .unwrap();
+
+        assert_eq!(manage.artifact_runs.len(), 1);
+        assert_eq!(manage.artifact_runs[0].record_count, 3);
+        assert!(manage.artifact_runs[0].output_files.is_empty());
+        assert_eq!(manage.artifact_runs[0].output_count, 0);
+
+        let output_dir = PathBuf::from("./tmp").join("manager_discard");
+        let names = |dir: &PathBuf| {
+            read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+
+        let before = names(&output_dir);
+        assert!(
+            before
+                .iter()
+                .any(|name| name.starts_with("artemis_") && name.ends_with(".jsonl"))
+        );
+
+        assert!(before.iter().all(|name| !name.starts_with("prefetch_")));
+        manage.finalize().unwrap();
+
+        let after = names(&output_dir);
+        assert!(
+            after
+                .iter()
+                .any(|name| name.starts_with("artemis_") && name.ends_with(".jsonl"))
+        );
+        assert!(
+            after
+                .iter()
+                .any(|name| name.starts_with("report_") && name.ends_with(".json"))
+        );
+        assert!(after.iter().all(|name| !name.starts_with("prefetch_")));
     }
 }
