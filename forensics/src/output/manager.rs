@@ -8,15 +8,13 @@ use crate::{
         error::OutputResult,
         record::RecordStream,
         report::{ArtifactRunReport, CollectionReport, hash_artifact_options},
-        sink::{
-            factory::{Sink, build_sink},
-            output_handle::OutputHandle,
-        },
+        sink::factory::{Sink, build_sink},
     },
     structs::toml::OutputConfig,
 };
 use serde::Serialize;
 use serde_json::Value;
+use std::io;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{fmt::layer, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -94,24 +92,11 @@ impl OutputManager {
         records: &mut dyn RecordStream,
     ) -> OutputResult<()> {
         match self.encoder.encoder_mode() {
-            EncoderMode::Chunked => {
-                let handle = self.write_chunk(artifact_name, records)?;
-
-                if !self.artifacts.iter().any(|name| name == artifact_name) {
-                    self.artifacts.push(artifact_name.to_string());
-                }
-                self.record_completed_artifact_output(
-                    artifact_name,
-                    artifact_options,
-                    handle.location_string(),
-                    handle.record_count,
-                );
-
-                Ok(())
-            }
+            EncoderMode::Chunked => self.write_chunk(artifact_name, artifact_options, records),
             EncoderMode::Streamed | EncoderMode::SharedStream => {
                 self.write_stream(artifact_name, artifact_options, records)
             }
+            EncoderMode::Discard => self.discard_artifact(artifact_name, artifact_options, records),
         }
     }
 
@@ -178,11 +163,12 @@ impl OutputManager {
     }
 
     /// Write artifact records to our configured destination `Sink`
-    fn write_chunk(
+    fn write_chunk<T: Serialize>(
         &mut self,
         artifact_name: &str,
+        artifact_options: &T,
         records: &mut dyn RecordStream,
-    ) -> OutputResult<OutputHandle> {
+    ) -> OutputResult<()> {
         let artifact_context = self.context.artifact(
             artifact_name,
             &self.config.start_time_filter,
@@ -220,15 +206,39 @@ impl OutputManager {
                 },
             )?;
 
-            return Ok(handle);
+            if !self.artifacts.iter().any(|name| name == artifact_name) {
+                self.artifacts.push(artifact_name.to_string());
+            }
+
+            self.record_completed_artifact_output(
+                artifact_name,
+                artifact_options,
+                handle.location_string(),
+                handle.record_count,
+            );
+
+            return Ok(());
         }
 
-        self.sink.write_artifact(
+        let handle = self.sink.write_artifact(
             artifact_name,
             self.encoder.extension(),
             self.encoder.mime_type(),
             &mut |writer| self.encoder.encode(records, writer, &artifact_context),
-        )
+        )?;
+
+        if !self.artifacts.iter().any(|name| name == artifact_name) {
+            self.artifacts.push(artifact_name.to_string());
+        }
+
+        self.record_completed_artifact_output(
+            artifact_name,
+            artifact_options,
+            handle.location_string(),
+            handle.record_count,
+        );
+
+        Ok(())
     }
 
     /// Write artifact records to our configured destination `Sink`
@@ -484,8 +494,36 @@ impl OutputManager {
         self.artifact_runs.push(run);
     }
 
-    /// Discard the artifact results
-    fn discard_chunk<T: Serialize>(
+    /// Throw way parsed artifact data
+    fn discard_artifact<T: Serialize>(
+        &mut self,
+        artifact_name: &str,
+        artifact_options: &T,
+        records: &mut dyn RecordStream,
+    ) -> OutputResult<()> {
+        let artifact_context = self.context.artifact(
+            artifact_name,
+            &self.config.start_time_filter,
+            &self.config.end_time_filter,
+        );
+
+        // Send results to shadow realm XD
+        let mut writer = io::sink();
+        let record_count = self
+            .encoder
+            .encode(records, &mut writer, &artifact_context)?;
+
+        if !self.artifacts.iter().any(|name| name == artifact_name) {
+            self.artifacts.push(artifact_name.to_string());
+        }
+
+        self.discard_records(artifact_name, artifact_options, record_count);
+
+        Ok(())
+    }
+
+    /// Discard the artifact records
+    fn discard_records<T: Serialize>(
         &mut self,
         artifact_name: &str,
         artifact_options: &T,

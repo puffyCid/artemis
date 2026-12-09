@@ -24,7 +24,7 @@ impl ArtifactEncoder for DiscardEncoder {
         _context: &ArtifactContext,
     ) -> OutputResult<usize> {
         let mut count = 0;
-        while let Some(_) = records.next_record()? {
+        while records.next_record()?.is_some() {
             count += 1;
         }
 
