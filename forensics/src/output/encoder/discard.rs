@@ -19,10 +19,12 @@ impl ArtifactEncoder for DiscardEncoder {
 
     fn encode(
         &self,
-        _records: &mut dyn RecordStream,
+        records: &mut dyn RecordStream,
         _writer: &mut dyn Write,
         _context: &ArtifactContext,
     ) -> OutputResult<usize> {
-        Ok(0)
+        let count = records.next_record().iter().count();
+
+        Ok(count)
     }
 }
