@@ -1,4 +1,5 @@
 pub(crate) mod artifact_encoder;
+mod console;
 mod csv;
 mod discard;
 #[cfg(feature = "duck")]

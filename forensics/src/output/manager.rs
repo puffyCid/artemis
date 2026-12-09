@@ -509,6 +509,8 @@ impl OutputManager {
 
         // Send results to shadow realm XD
         let mut writer = io::sink();
+        // Make sure to at least get count of parsed records
+        // JavaScript filtering is not done when discarding results
         let record_count = self
             .encoder
             .encode(records, &mut writer, &artifact_context)?;
@@ -1465,6 +1467,7 @@ mod tests {
                 .iter()
                 .any(|name| name.starts_with("artemis_") && name.ends_with(".jsonl"))
         );
+
         assert!(
             after
                 .iter()
