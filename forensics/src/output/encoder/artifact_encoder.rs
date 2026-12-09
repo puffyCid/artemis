@@ -228,8 +228,8 @@ impl Encoder {
             | Encoder::Jsonl(_)
             | Encoder::Timeline(_)
             | Encoder::Csv(_)
-            | Encoder::Xml(_)
-            | Encoder::Discard(_) => EncoderMode::Discard,
+            | Encoder::Xml(_) => EncoderMode::Chunked,
+            Encoder::Discard(_) => EncoderMode::Discard,
             Encoder::Parquet(_) => EncoderMode::Streamed,
             Encoder::Sqlite(_) => EncoderMode::SharedStream,
             #[cfg(feature = "duck")]
