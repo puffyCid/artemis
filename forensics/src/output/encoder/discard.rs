@@ -10,11 +10,11 @@ pub(crate) struct DiscardEncoder;
 
 impl ArtifactEncoder for DiscardEncoder {
     fn extension(&self) -> &str {
-        ""
+        "discard"
     }
 
     fn mime_type(&self) -> &str {
-        ""
+        "application/octet-stream"
     }
 
     fn encode(
