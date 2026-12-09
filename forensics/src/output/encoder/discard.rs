@@ -23,7 +23,10 @@ impl ArtifactEncoder for DiscardEncoder {
         _writer: &mut dyn Write,
         _context: &ArtifactContext,
     ) -> OutputResult<usize> {
-        let count = records.next_record().iter().count();
+        let mut count = 0;
+        while let Some(_) = records.next_record()? {
+            count += 1;
+        }
 
         Ok(count)
     }
