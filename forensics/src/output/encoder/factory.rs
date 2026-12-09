@@ -1,8 +1,8 @@
 use crate::{
     output::encoder::{
-        artifact_encoder::Encoder, csv::CsvEncoder, json::JsonEncoder, jsonl::JsonlEncoder,
-        parquet::ParquetEncoder, sqlite::SqliteEncoder, text::TextEncoder,
-        timeline::TimelineEncoder, xml::XmlEncoder,
+        artifact_encoder::Encoder, console::ConsoleEncoder, csv::CsvEncoder,
+        discard::DiscardEncoder, json::JsonEncoder, jsonl::JsonlEncoder, parquet::ParquetEncoder,
+        sqlite::SqliteEncoder, text::TextEncoder, timeline::TimelineEncoder, xml::XmlEncoder,
     },
     structs::toml::{OutputConfig, OutputFormat},
 };
@@ -21,6 +21,8 @@ pub(crate) fn build_encoder(config: &OutputConfig) -> Encoder {
         OutputFormat::Xml => Encoder::Xml(XmlEncoder),
         OutputFormat::Parquet => Encoder::Parquet(ParquetEncoder),
         OutputFormat::Sqlite => Encoder::Sqlite(SqliteEncoder),
+        OutputFormat::Discard => Encoder::Discard(DiscardEncoder),
+        OutputFormat::Console => Encoder::Console(ConsoleEncoder),
         #[cfg(feature = "duck")]
         OutputFormat::Duckdb => Encoder::Duckdb(DuckEncoder),
     }
@@ -29,8 +31,9 @@ pub(crate) fn build_encoder(config: &OutputConfig) -> Encoder {
 #[cfg(test)]
 mod tests {
     use crate::output::encoder::{
-        artifact_encoder::Encoder, csv::CsvEncoder, factory::build_encoder, json::JsonEncoder,
-        jsonl::JsonlEncoder, text::TextEncoder,
+        artifact_encoder::Encoder, console::ConsoleEncoder, csv::CsvEncoder,
+        discard::DiscardEncoder, factory::build_encoder, json::JsonEncoder, jsonl::JsonlEncoder,
+        text::TextEncoder,
     };
     use crate::structs::toml::{OutputConfig, OutputFormat};
 
@@ -38,10 +41,18 @@ mod tests {
     fn test_build_encoder() {
         let mut output = OutputConfig::default();
         assert_eq!(build_encoder(&output), Encoder::Jsonl(JsonlEncoder));
+
         output.format = OutputFormat::Csv;
         assert_eq!(build_encoder(&output), Encoder::Csv(CsvEncoder));
+
         output.format = OutputFormat::Json;
         assert_eq!(build_encoder(&output), Encoder::Json(JsonEncoder));
+
+        output.format = OutputFormat::Discard;
+        assert_eq!(build_encoder(&output), Encoder::Discard(DiscardEncoder));
+
+        output.format = OutputFormat::Console;
+        assert_eq!(build_encoder(&output), Encoder::Console(ConsoleEncoder));
     }
 
     #[test]

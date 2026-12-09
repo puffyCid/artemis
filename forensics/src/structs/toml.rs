@@ -42,7 +42,7 @@ pub struct OutputConfig {
     pub directory: PathBuf,
     /// Output location: local, aws, gcp, azure, or api
     pub destination: OutputDestination,
-    /// Output format: json, jsonl, parquet, sqlite, timeline, `DuckDB` (if enabled) or csv
+    /// Output format: json, jsonl, parquet, sqlite, timeline, csv, discard, console, or `DuckDB` (if enabled)
     pub format: OutputFormat,
     /// Whether to compress the results with gzip. The local output type is then compressed with zip
     pub compress: bool,
@@ -75,6 +75,8 @@ pub enum OutputFormat {
     Xml,
     Parquet,
     Sqlite,
+    Discard,
+    Console,
     #[cfg(feature = "duck")]
     Duckdb,
 }

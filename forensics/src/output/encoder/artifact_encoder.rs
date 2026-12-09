@@ -1,7 +1,9 @@
 use crate::output::{
     context::ArtifactContext,
     encoder::{
+        console::ConsoleEncoder,
         csv::CsvEncoder,
+        discard::DiscardEncoder,
         json::JsonEncoder,
         jsonl::JsonlEncoder,
         parquet::{ParquetEncoder, ParquetWriter},
@@ -36,6 +38,10 @@ pub(crate) enum EncoderMode {
     /// For example when outputting to sqlite. All artifacts are stored in
     /// a single sqlite file
     SharedStream,
+    /// Discard all artifact output
+    Discard,
+    /// Print all artifact output to the console
+    Console,
 }
 
 /// Target file for streamed output
@@ -124,6 +130,10 @@ pub(crate) enum Encoder {
     Parquet(ParquetEncoder),
     /// Sqlite encoder
     Sqlite(SqliteEncoder),
+    /// Discard encoder
+    Discard(DiscardEncoder),
+    /// Console encoder
+    Console(ConsoleEncoder),
     /// Duckdb encoder
     #[cfg(feature = "duck")]
     Duckdb(DuckEncoder),
@@ -141,6 +151,8 @@ impl Encoder {
             Self::Xml(encoder) => encoder.extension(),
             Self::Parquet(encoder) => encoder.extension(),
             Self::Sqlite(encoder) => encoder.extension(),
+            Self::Discard(encoder) => encoder.extension(),
+            Self::Console(encoder) => encoder.extension(),
             #[cfg(feature = "duck")]
             Self::Duckdb(encoder) => encoder.extension(),
         }
@@ -159,6 +171,8 @@ impl Encoder {
             Self::Xml(encoder) => encoder.mime_type(),
             Self::Parquet(encoder) => encoder.mime_type(),
             Self::Sqlite(encoder) => encoder.mime_type(),
+            Self::Discard(encoder) => encoder.mime_type(),
+            Self::Console(encoder) => encoder.mime_type(),
             #[cfg(feature = "duck")]
             Self::Duckdb(encoder) => encoder.mime_type(),
         }
@@ -180,6 +194,8 @@ impl Encoder {
             Self::Timeline(encoder) => encoder.encode(records, writer, context),
             Self::Text(encoder) => encoder.encode(records, writer, context),
             Self::Xml(encoder) => encoder.encode(records, writer, context),
+            Self::Discard(encoder) => encoder.encode(records, writer, context),
+            Self::Console(encoder) => encoder.encode(records, writer, context),
             Self::Parquet(_) => Err(OutputError::Encode(String::from(
                 "parquet output is streamed; use 'encode_stream' instead",
             ))),
@@ -221,6 +237,8 @@ impl Encoder {
             | Encoder::Timeline(_)
             | Encoder::Csv(_)
             | Encoder::Xml(_) => EncoderMode::Chunked,
+            Encoder::Discard(_) => EncoderMode::Discard,
+            Encoder::Console(_) => EncoderMode::Console,
             Encoder::Parquet(_) => EncoderMode::Streamed,
             Encoder::Sqlite(_) => EncoderMode::SharedStream,
             #[cfg(feature = "duck")]

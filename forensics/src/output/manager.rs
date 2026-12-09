@@ -8,15 +8,13 @@ use crate::{
         error::OutputResult,
         record::RecordStream,
         report::{ArtifactRunReport, CollectionReport, hash_artifact_options},
-        sink::{
-            factory::{Sink, build_sink},
-            output_handle::OutputHandle,
-        },
+        sink::factory::{Sink, build_sink},
     },
     structs::toml::OutputConfig,
 };
 use serde::Serialize;
 use serde_json::Value;
+use std::io;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{fmt::layer, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -94,24 +92,12 @@ impl OutputManager {
         records: &mut dyn RecordStream,
     ) -> OutputResult<()> {
         match self.encoder.encoder_mode() {
-            EncoderMode::Chunked => {
-                let handle = self.write_chunk(artifact_name, records)?;
-
-                if !self.artifacts.iter().any(|name| name == artifact_name) {
-                    self.artifacts.push(artifact_name.to_string());
-                }
-                self.record_completed_artifact_output(
-                    artifact_name,
-                    artifact_options,
-                    handle.location_string(),
-                    handle.record_count,
-                );
-
-                Ok(())
-            }
+            EncoderMode::Chunked => self.write_chunk(artifact_name, artifact_options, records),
             EncoderMode::Streamed | EncoderMode::SharedStream => {
                 self.write_stream(artifact_name, artifact_options, records)
             }
+            EncoderMode::Discard => self.discard_artifact(artifact_name, artifact_options, records),
+            EncoderMode::Console => self.console_artifact(artifact_name, artifact_options, records),
         }
     }
 
@@ -167,22 +153,30 @@ impl OutputManager {
             run.add_output_file(output_file, record_count);
             return;
         }
+
+        let output_files = if output_file.is_empty() {
+            Vec::new()
+        } else {
+            vec![output_file]
+        };
+
         // Track each artifact run event
         self.artifact_runs.push(ArtifactRunReport::new(
             artifact_name,
             artifact_options,
-            vec![output_file],
+            output_files,
             record_count,
             "completed",
         ));
     }
 
     /// Write artifact records to our configured destination `Sink`
-    fn write_chunk(
+    fn write_chunk<T: Serialize>(
         &mut self,
         artifact_name: &str,
+        artifact_options: &T,
         records: &mut dyn RecordStream,
-    ) -> OutputResult<OutputHandle> {
+    ) -> OutputResult<()> {
         let artifact_context = self.context.artifact(
             artifact_name,
             &self.config.start_time_filter,
@@ -220,15 +214,39 @@ impl OutputManager {
                 },
             )?;
 
-            return Ok(handle);
+            if !self.artifacts.iter().any(|name| name == artifact_name) {
+                self.artifacts.push(artifact_name.to_string());
+            }
+
+            self.record_completed_artifact_output(
+                artifact_name,
+                artifact_options,
+                handle.location_string(),
+                handle.record_count,
+            );
+
+            return Ok(());
         }
 
-        self.sink.write_artifact(
+        let handle = self.sink.write_artifact(
             artifact_name,
             self.encoder.extension(),
             self.encoder.mime_type(),
             &mut |writer| self.encoder.encode(records, writer, &artifact_context),
-        )
+        )?;
+
+        if !self.artifacts.iter().any(|name| name == artifact_name) {
+            self.artifacts.push(artifact_name.to_string());
+        }
+
+        self.record_completed_artifact_output(
+            artifact_name,
+            artifact_options,
+            handle.location_string(),
+            handle.record_count,
+        );
+
+        Ok(())
     }
 
     /// Write artifact records to our configured destination `Sink`
@@ -482,6 +500,112 @@ impl OutputManager {
 
         run.artifact_options_hash = artifact_option_hash;
         self.artifact_runs.push(run);
+    }
+
+    /// Throw away parsed artifact data
+    fn discard_artifact<T: Serialize>(
+        &mut self,
+        artifact_name: &str,
+        artifact_options: &T,
+        records: &mut dyn RecordStream,
+    ) -> OutputResult<()> {
+        let artifact_context = self.context.artifact(
+            artifact_name,
+            &self.config.start_time_filter,
+            &self.config.end_time_filter,
+        );
+
+        // Send results to shadow realm XD
+        let mut writer = io::sink();
+        // Make sure to at least get count of parsed records
+        // JavaScript filtering is not done when discarding results
+        let record_count = self
+            .encoder
+            .encode(records, &mut writer, &artifact_context)?;
+
+        if !self.artifacts.iter().any(|name| name == artifact_name) {
+            self.artifacts.push(artifact_name.to_string());
+        }
+
+        self.record_completed_artifact_output(
+            artifact_name,
+            artifact_options,
+            String::new(),
+            record_count,
+        );
+
+        Ok(())
+    }
+
+    fn console_artifact<T: Serialize>(
+        &mut self,
+        artifact_name: &str,
+        artifact_options: &T,
+        records: &mut dyn RecordStream,
+    ) -> OutputResult<()> {
+        let artifact_context = self.context.artifact(
+            artifact_name,
+            &self.config.start_time_filter,
+            &self.config.end_time_filter,
+        );
+
+        let mut writer = io::stdout();
+
+        // If boa is enabled and we have a filter script
+        // Filter records before writing them to Sink
+        #[cfg(feature = "boa")]
+        if self.filter
+            && let Some(script) = &self.config.filter_script
+        {
+            // User should give us a name. But if we do not have one
+            // Use `UnknownFilterScript` as default
+            let filter_name = self
+                .config
+                .filter_name
+                .as_deref()
+                .unwrap_or("UnknownFilterScript");
+            let mut filtered_records = JsFilterRecordStream::new(
+                records,
+                script,
+                artifact_name,
+                filter_name,
+                &self.context,
+            )?;
+
+            let record_count =
+                self.encoder
+                    .encode(&mut filtered_records, &mut writer, &artifact_context)?;
+
+            if !self.artifacts.iter().any(|name| name == artifact_name) {
+                self.artifacts.push(artifact_name.to_string());
+            }
+
+            self.record_completed_artifact_output(
+                artifact_name,
+                artifact_options,
+                String::new(),
+                record_count,
+            );
+
+            return Ok(());
+        }
+
+        let record_count = self
+            .encoder
+            .encode(records, &mut writer, &artifact_context)?;
+
+        if !self.artifacts.iter().any(|name| name == artifact_name) {
+            self.artifacts.push(artifact_name.to_string());
+        }
+
+        self.record_completed_artifact_output(
+            artifact_name,
+            artifact_options,
+            String::new(),
+            record_count,
+        );
+
+        Ok(())
     }
 }
 
@@ -1333,5 +1457,156 @@ mod tests {
         assert!(!duck_files.is_empty());
         assert!(!report_files.is_empty());
         assert!(!log_files.is_empty());
+    }
+
+    #[test]
+    fn test_output_manager_discard() {
+        let name = String::from("manager_discard");
+        let config = OutputConfig {
+            name,
+            endpoint_id: String::from("test"),
+            collection_id: 0,
+            directory: PathBuf::from("./tmp"),
+            destination: OutputDestination::Local,
+            format: OutputFormat::Discard,
+            ..Default::default()
+        };
+
+        let mut manage = OutputManager::new(config).unwrap();
+        let options = json!({"alt_file": "sample"});
+        let mut first = VecRecordStream::new(vec![
+            Record::Json(JsonRecord::new(Map::from_iter([(
+                String::from("path"),
+                "/tmp/one.txt".into(),
+            )]))),
+            Record::Json(JsonRecord::new(Map::from_iter([(
+                String::from("path"),
+                "/tmp/two.txt".into(),
+            )]))),
+        ]);
+
+        let mut second = VecRecordStream::new(vec![Record::Json(JsonRecord::new(Map::from_iter(
+            [(String::from("path"), "/tmp/three.txt".into())],
+        )))]);
+
+        manage
+            .write_artifact("prefetch", &options, &mut first)
+            .unwrap();
+        manage
+            .write_artifact("prefetch", &options, &mut second)
+            .unwrap();
+
+        assert_eq!(manage.artifact_runs.len(), 1);
+        assert_eq!(manage.artifact_runs[0].record_count, 3);
+        assert!(manage.artifact_runs[0].output_files.is_empty());
+        assert_eq!(manage.artifact_runs[0].output_count, 0);
+
+        let output_dir = PathBuf::from("./tmp").join("manager_discard");
+        let names = |dir: &PathBuf| {
+            read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+
+        let before = names(&output_dir);
+        assert!(
+            before
+                .iter()
+                .any(|name| name.starts_with("artemis_") && name.ends_with(".jsonl"))
+        );
+
+        assert!(before.iter().all(|name| !name.starts_with("prefetch_")));
+        manage.finalize().unwrap();
+
+        let after = names(&output_dir);
+        assert!(
+            after
+                .iter()
+                .any(|name| name.starts_with("artemis_") && name.ends_with(".jsonl"))
+        );
+
+        assert!(
+            after
+                .iter()
+                .any(|name| name.starts_with("report_") && name.ends_with(".json"))
+        );
+        assert!(after.iter().all(|name| !name.starts_with("prefetch_")));
+    }
+
+    #[test]
+    fn test_output_manager_console() {
+        let name = String::from("manager_console");
+        let config = OutputConfig {
+            name,
+            endpoint_id: String::from("test"),
+            collection_id: 0,
+            directory: PathBuf::from("./tmp"),
+            destination: OutputDestination::Local,
+            format: OutputFormat::Console,
+            ..Default::default()
+        };
+
+        let mut manage = OutputManager::new(config).unwrap();
+        let options = json!({"alt_file": "sample"});
+        let mut first = VecRecordStream::new(vec![
+            Record::Json(JsonRecord::new(Map::from_iter([(
+                String::from("path"),
+                "/tmp/one.txt".into(),
+            )]))),
+            Record::Json(JsonRecord::new(Map::from_iter([(
+                String::from("path"),
+                "/tmp/two.txt".into(),
+            )]))),
+        ]);
+
+        let mut second = VecRecordStream::new(vec![Record::Json(JsonRecord::new(Map::from_iter(
+            [(String::from("path"), "/tmp/three.txt".into())],
+        )))]);
+
+        manage
+            .write_artifact("prefetch", &options, &mut first)
+            .unwrap();
+        manage
+            .write_artifact("prefetch", &options, &mut second)
+            .unwrap();
+
+        assert_eq!(manage.artifact_runs.len(), 1);
+        assert_eq!(manage.artifact_runs[0].record_count, 3);
+        assert!(manage.artifact_runs[0].output_files.is_empty());
+        assert_eq!(manage.artifact_runs[0].output_count, 0);
+
+        let output_dir = PathBuf::from("./tmp").join("manager_console");
+        let names = |dir: &PathBuf| {
+            read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+
+        let before = names(&output_dir);
+        assert!(
+            before
+                .iter()
+                .any(|name| name.starts_with("artemis_") && name.ends_with(".jsonl"))
+        );
+        assert!(before.iter().all(|name| !name.starts_with("prefetch_")));
+
+        manage.finalize().unwrap();
+
+        let after = names(&output_dir);
+        assert!(
+            after
+                .iter()
+                .any(|name| name.starts_with("artemis_") && name.ends_with(".jsonl"))
+        );
+
+        assert!(
+            after
+                .iter()
+                .any(|name| name.starts_with("report_") && name.ends_with(".json"))
+        );
+
+        assert!(after.iter().all(|name| !name.starts_with("prefetch_")));
     }
 }

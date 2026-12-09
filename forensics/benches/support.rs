@@ -117,7 +117,7 @@ pub(crate) fn run(case: &Case, dir: &Path) {
             name: String::from("bench"),
             directory: dir.to_path_buf(),
             destination: OutputDestination::Local,
-            format: OutputFormat::Jsonl,
+            format: OutputFormat::Discard,
             compress: false,
             endpoint_id: String::from("bench"),
             collection_id: 0,
