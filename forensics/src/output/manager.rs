@@ -97,6 +97,7 @@ impl OutputManager {
                 self.write_stream(artifact_name, artifact_options, records)
             }
             EncoderMode::Discard => self.discard_artifact(artifact_name, artifact_options, records),
+            EncoderMode::Console => self.console_artifact(artifact_name, artifact_options, records),
         }
     }
 
@@ -152,11 +153,18 @@ impl OutputManager {
             run.add_output_file(output_file, record_count);
             return;
         }
+
+        let output_files = if output_file.is_empty() {
+            Vec::new()
+        } else {
+            vec![output_file]
+        };
+
         // Track each artifact run event
         self.artifact_runs.push(ArtifactRunReport::new(
             artifact_name,
             artifact_options,
-            vec![output_file],
+            output_files,
             record_count,
             "completed",
         ));
@@ -519,35 +527,85 @@ impl OutputManager {
             self.artifacts.push(artifact_name.to_string());
         }
 
-        self.discard_records(artifact_name, artifact_options, record_count);
+        self.record_completed_artifact_output(
+            artifact_name,
+            artifact_options,
+            String::new(),
+            record_count,
+        );
 
         Ok(())
     }
 
-    /// Discard the artifact records
-    fn discard_records<T: Serialize>(
+    fn console_artifact<T: Serialize>(
         &mut self,
         artifact_name: &str,
         artifact_options: &T,
-        record_count: usize,
-    ) {
-        let hash = hash_artifact_options(artifact_options).unwrap_or_default();
-        if let Some(run) = self
-            .artifact_runs
-            .iter_mut()
-            .find(|run| run.name == artifact_name && run.artifact_options_hash == hash)
+        records: &mut dyn RecordStream,
+    ) -> OutputResult<()> {
+        let artifact_context = self.context.artifact(
+            artifact_name,
+            &self.config.start_time_filter,
+            &self.config.end_time_filter,
+        );
+
+        let mut writer = io::stdout().lock();
+
+        // If boa is enabled and we have a filter script
+        // Filter records before writing them to Sink
+        #[cfg(feature = "boa")]
+        if self.filter
+            && let Some(script) = &self.config.filter_script
         {
-            run.add_records(record_count);
-            return;
+            // User should give us a name. But if we do not have one
+            // Use `UnknownFilterScript` as default
+            let filter_name = self
+                .config
+                .filter_name
+                .as_deref()
+                .unwrap_or("UnknownFilterScript");
+            let mut filtered_records = JsFilterRecordStream::new(
+                records,
+                script,
+                artifact_name,
+                filter_name,
+                &self.context,
+            )?;
+
+            let record_count =
+                self.encoder
+                    .encode(&mut filtered_records, &mut writer, &artifact_context)?;
+
+            if !self.artifacts.iter().any(|name| name == artifact_name) {
+                self.artifacts.push(artifact_name.to_string());
+            }
+
+            self.record_completed_artifact_output(
+                artifact_name,
+                artifact_options,
+                String::new(),
+                record_count,
+            );
+
+            return Ok(());
         }
 
-        self.artifact_runs.push(ArtifactRunReport::new(
+        let record_count = self
+            .encoder
+            .encode(records, &mut writer, &artifact_context)?;
+
+        if !self.artifacts.iter().any(|name| name == artifact_name) {
+            self.artifacts.push(artifact_name.to_string());
+        }
+
+        self.record_completed_artifact_output(
             artifact_name,
             artifact_options,
-            Vec::new(),
+            String::new(),
             record_count,
-            "completed",
-        ));
+        );
+
+        Ok(())
     }
 }
 

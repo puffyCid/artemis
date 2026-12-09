@@ -63,10 +63,11 @@ impl ArtifactRunReport {
 
     /// Track each file created from an artifact collection and update the `output_count` and `output_files`
     pub(crate) fn add_output_file(&mut self, output_file: String, record_count: usize) {
-        if !self
-            .output_files
-            .iter()
-            .any(|existing| existing == &output_file)
+        if !output_file.is_empty()
+            && !self
+                .output_files
+                .iter()
+                .any(|existing| existing == &output_file)
         {
             self.output_files.push(output_file);
             self.output_count = self.output_files.len();
