@@ -32,11 +32,11 @@ pub(crate) enum Commands {
         artifact: Option<CommandArgs>,
         #[cfg_attr(
             not(feature = "duck"),
-            doc = "Output format. JSON, JSONL, CSV, XML, Parquet, Sqlite, or Timeline."
+            doc = "Output format. JSON, JSONL, CSV, XML, Parquet, Sqlite, Console, or Timeline."
         )]
         #[cfg_attr(
             feature = "duck",
-            doc = "Output format. JSON, JSONL, CSV, XML, Parquet, Sqlite, DuckDB, or Timeline."
+            doc = "Output format. JSON, JSONL, CSV, XML, Parquet, Sqlite, DuckDB, Console, or Timeline."
         )]
         #[arg(long, default_value_t = String::from("JSONL"))]
         format: String,
@@ -116,6 +116,7 @@ fn format_choice(format: &str) -> OutputFormat {
         "parquet" => OutputFormat::Parquet,
         "sqlite" => OutputFormat::Sqlite,
         "discard" => OutputFormat::Discard,
+        "console" => OutputFormat::Console,
         #[cfg(feature = "duck")]
         "duckdb" => OutputFormat::Duckdb,
         _ => OutputFormat::Jsonl,
