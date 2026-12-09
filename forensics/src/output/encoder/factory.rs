@@ -1,8 +1,8 @@
 use crate::{
     output::encoder::{
-        artifact_encoder::Encoder, csv::CsvEncoder, discard::DiscardEncoder, json::JsonEncoder,
-        jsonl::JsonlEncoder, parquet::ParquetEncoder, sqlite::SqliteEncoder, text::TextEncoder,
-        timeline::TimelineEncoder, xml::XmlEncoder,
+        artifact_encoder::Encoder, console::ConsoleEncoder, csv::CsvEncoder,
+        discard::DiscardEncoder, json::JsonEncoder, jsonl::JsonlEncoder, parquet::ParquetEncoder,
+        sqlite::SqliteEncoder, text::TextEncoder, timeline::TimelineEncoder, xml::XmlEncoder,
     },
     structs::toml::{OutputConfig, OutputFormat},
 };
@@ -22,6 +22,7 @@ pub(crate) fn build_encoder(config: &OutputConfig) -> Encoder {
         OutputFormat::Parquet => Encoder::Parquet(ParquetEncoder),
         OutputFormat::Sqlite => Encoder::Sqlite(SqliteEncoder),
         OutputFormat::Discard => Encoder::Discard(DiscardEncoder),
+        OutputFormat::Console => Encoder::Console(ConsoleEncoder),
         #[cfg(feature = "duck")]
         OutputFormat::Duckdb => Encoder::Duckdb(DuckEncoder),
     }

@@ -76,6 +76,7 @@ pub enum OutputFormat {
     Parquet,
     Sqlite,
     Discard,
+    Console,
     #[cfg(feature = "duck")]
     Duckdb,
 }
