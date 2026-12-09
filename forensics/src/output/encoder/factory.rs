@@ -31,8 +31,9 @@ pub(crate) fn build_encoder(config: &OutputConfig) -> Encoder {
 #[cfg(test)]
 mod tests {
     use crate::output::encoder::{
-        artifact_encoder::Encoder, csv::CsvEncoder, discard::DiscardEncoder,
-        factory::build_encoder, json::JsonEncoder, jsonl::JsonlEncoder, text::TextEncoder,
+        artifact_encoder::Encoder, console::ConsoleEncoder, csv::CsvEncoder,
+        discard::DiscardEncoder, factory::build_encoder, json::JsonEncoder, jsonl::JsonlEncoder,
+        text::TextEncoder,
     };
     use crate::structs::toml::{OutputConfig, OutputFormat};
 
@@ -40,12 +41,18 @@ mod tests {
     fn test_build_encoder() {
         let mut output = OutputConfig::default();
         assert_eq!(build_encoder(&output), Encoder::Jsonl(JsonlEncoder));
+
         output.format = OutputFormat::Csv;
         assert_eq!(build_encoder(&output), Encoder::Csv(CsvEncoder));
+
         output.format = OutputFormat::Json;
         assert_eq!(build_encoder(&output), Encoder::Json(JsonEncoder));
+
         output.format = OutputFormat::Discard;
         assert_eq!(build_encoder(&output), Encoder::Discard(DiscardEncoder));
+
+        output.format = OutputFormat::Console;
+        assert_eq!(build_encoder(&output), Encoder::Console(ConsoleEncoder));
     }
 
     #[test]

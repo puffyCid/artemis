@@ -549,7 +549,7 @@ impl OutputManager {
             &self.config.end_time_filter,
         );
 
-        let mut writer = io::stdout().lock();
+        let mut writer = io::stdout();
 
         // If boa is enabled and we have a filter script
         // Filter records before writing them to Sink
