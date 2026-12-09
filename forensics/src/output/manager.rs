@@ -483,6 +483,32 @@ impl OutputManager {
         run.artifact_options_hash = artifact_option_hash;
         self.artifact_runs.push(run);
     }
+
+    /// Discard the artifact results
+    fn discard_chunk<T: Serialize>(
+        &mut self,
+        artifact_name: &str,
+        artifact_options: &T,
+        record_count: usize,
+    ) {
+        let hash = hash_artifact_options(artifact_options).unwrap_or_default();
+        if let Some(run) = self
+            .artifact_runs
+            .iter_mut()
+            .find(|run| run.name == artifact_name && run.artifact_options_hash == hash)
+        {
+            run.add_records(record_count);
+            return;
+        }
+
+        self.artifact_runs.push(ArtifactRunReport::new(
+            artifact_name,
+            artifact_options,
+            Vec::new(),
+            record_count,
+            "completed",
+        ));
+    }
 }
 
 /// Translate Artemis collection log level to proper `LevelFilter`
