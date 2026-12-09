@@ -2175,7 +2175,6 @@ dependencies = [
  "url",
  "uuid",
  "vergen",
- "walkdir",
  "windows-sys 0.101.0",
  "xz2",
  "yara-x",

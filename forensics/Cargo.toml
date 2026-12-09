@@ -33,7 +33,6 @@ regex = "1.13.2"
 base16ct = { version = "1.0.0", default-features = false }
 digest-io = { version = "0.1.0", default-features = false }
 byteorder = "1.5.1"
-walkdir = "2.5.1"
 tracing-subscriber = { version = "0.3.23", features = ["json"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 quick-xml = { version = "0.42.0", default-features = false, features = [
