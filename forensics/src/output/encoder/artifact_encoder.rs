@@ -37,6 +37,8 @@ pub(crate) enum EncoderMode {
     /// For example when outputting to sqlite. All artifacts are stored in
     /// a single sqlite file
     SharedStream,
+    /// Discard all artifact output
+    Discard,
 }
 
 /// Target file for streamed output
@@ -227,7 +229,7 @@ impl Encoder {
             | Encoder::Timeline(_)
             | Encoder::Csv(_)
             | Encoder::Xml(_)
-            | Encoder::Discard(_) => EncoderMode::Chunked,
+            | Encoder::Discard(_) => EncoderMode::Discard,
             Encoder::Parquet(_) => EncoderMode::Streamed,
             Encoder::Sqlite(_) => EncoderMode::SharedStream,
             #[cfg(feature = "duck")]
