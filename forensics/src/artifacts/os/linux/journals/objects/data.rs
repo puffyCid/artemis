@@ -10,7 +10,7 @@ use crate::utils::{
 use nom::bytes::complete::take_until;
 use tracing::error;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct DataObject {
     _hash: u64,
     _next_hash_offset: u64,
