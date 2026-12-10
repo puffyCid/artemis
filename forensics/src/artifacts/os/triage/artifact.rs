@@ -346,6 +346,7 @@ mod tests {
     use crate::accessor::access::Accessor;
     use crate::accessor::entry::handle::FileHandle;
     use crate::accessor::walk::WalkAccessor;
+    use crate::artifacts::os::triage::artifact::resolve_source_override;
     use crate::structs::artifacts::triage::TargetOptions;
     use crate::structs::toml::{OutputConfig, OutputDestination, OutputFormat};
     use crate::{
@@ -744,5 +745,71 @@ mod tests {
 
         assert!(!name.as_ref().unwrap().contains(':'));
         assert!(name.as_ref().unwrap().contains("$Secure_$SDS") || name.unwrap().contains("$SDS"));
+    }
+
+    #[test]
+    fn test_resolve_source_override_none() {
+        let target = TargetOptions {
+            name: String::from("no-override"),
+            path: String::from("/tmp/"),
+            file_mask: String::from("*"),
+            recursive: false,
+            recreate_directories: false,
+            source: None,
+        };
+
+        let mut accessor = Accessor::with_defaults();
+        assert!(resolve_source_override(&target, &mut accessor).is_none());
+    }
+
+    #[test]
+    fn test_resolve_source_override_host() {
+        let target = TargetOptions {
+            name: String::from("host-override"),
+            path: String::from("/tmp/"),
+            file_mask: String::from("*"),
+            recursive: false,
+            recreate_directories: false,
+            source: Some(String::from("host:")),
+        };
+
+        let mut accessor = Accessor::with_defaults();
+        let handle = resolve_source_override(&target, &mut accessor).unwrap();
+        assert_eq!(handle.display(), "host:");
+    }
+
+    #[test]
+    fn test_resolve_source_override_invalid_returns_none() {
+        let target = TargetOptions {
+            name: String::from("bad-override"),
+            path: String::from("/tmp/"),
+            file_mask: String::from("*"),
+            recursive: false,
+            recreate_directories: false,
+            source: Some(String::from("Fake source")),
+        };
+
+        let mut accessor = Accessor::with_defaults();
+        assert!(resolve_source_override(&target, &mut accessor).is_none());
+    }
+
+    #[test]
+    fn test_triage_uses_target_source_override() {
+        let dir = setup_tree("triage_source_override");
+        let mut output = output_options("triage_source_override", "./tmp", false);
+
+        let options = TriageOptions {
+            source: String::from("host:"),
+            targets: vec![TargetOptions {
+                name: String::from("override-host"),
+                path: format!("{}/", dir.display()),
+                file_mask: String::from("*.log"),
+                recursive: true,
+                recreate_directories: true,
+                source: Some(String::from("host:")),
+            }],
+        };
+
+        triage(&mut output, &options).unwrap();
     }
 }

@@ -17,7 +17,7 @@ def recurseFolder(folder, output, enable, quiet, accessor, root=None):
             continue
         # Module Kape files are not supported yet
         if entry.is_file() and entry.suffix == ".tkape":
-            parseTKape(entry, quiet, accessor, output, root)
+            parseTKape(entry, quiet, accessor, output, root, enable)
             continue
         if not entry.is_dir():
             continue
@@ -28,14 +28,22 @@ def recurseFolder(folder, output, enable, quiet, accessor, root=None):
 Scan the provided folder recursively until we find a specific tkape file
 Used to bundle Compound Kape collections
 '''
-def findKapeFile(folder, filename):
-    for entry in folder.iterdir():
+def findKapeFile(folder, filename, enable=False):
+    try:
+        entries = list(folder.iterdir())
+    except PermissionError:
+        return None
+
+    for entry in entries:
+        if entry.name == "!Disabled" and not enable:
+            continue
+
         # The Kape file names are case sensitive lol
         if str(entry.name).lower() == filename.lower():
             return entry
         if not entry.is_dir():
             continue
-        result = findKapeFile(entry, filename)
+        result = findKapeFile(entry, filename, enable)
         if result != None:
             return result
 
@@ -43,7 +51,7 @@ def findKapeFile(folder, filename):
 Parse the Kape file and convert to TOML file
 A Kape file is just a YAML file
 '''
-def parseTKape(kape, quiet, accessor, output=None, root=None):
+def parseTKape(kape, quiet, accessor, output=None, root=None, enable=False):
     with open(kape, 'r') as file:
         data = yaml.load(file, Loader=yaml.SafeLoader)
     meta = {}
@@ -69,7 +77,7 @@ def parseTKape(kape, quiet, accessor, output=None, root=None):
         'source': accessor,
         'targets': [],
     }
-    triage_targets['targets'] = parseTargets(targets, kape, recreate, quiet, accessor, root)
+    triage_targets['targets'] = parseTargets(targets, kape, recreate, quiet, accessor, root, enable)
     options['triage'] = triage_targets
     meta['artifacts'].append(options)
     if output == None:
@@ -87,7 +95,7 @@ Parse the Targets associated with the Kape file
 Points to files to acquire or to other tkape files
 If it points to another tkape file, we bundle them into one TOML file
 '''
-def parseTargets(targets, path, recreate, quiet, accessor, root=None):
+def parseTargets(targets, path, recreate, quiet, accessor, root=None, enable=False):
     values = []
     search_root = root if root is not None else path.parent
 
@@ -104,10 +112,12 @@ def parseTargets(targets, path, recreate, quiet, accessor, root=None):
                 if not quiet:
                     print("Found compound target: {}. Category is '{}'. Going to bundle all the tkape files in '{}' into one TOML file".format(value, entry.get('Category'), value))
 
-                find_target = findKapeFile(search_root, value)
+                find_target = findKapeFile(search_root, value, enable)
                 if find_target is None:
+                    if not quiet:
+                        print("Could not find compound target: {}".format(value))
                     continue
-                bundle = parseTKape(find_target, quiet, accessor, root=search_root)
+                bundle = parseTKape(find_target, quiet, accessor, root=search_root, enable=enable)
                 values = values + bundle["triage"]["targets"]
         
         # If the FileMask is not set. Default is *
