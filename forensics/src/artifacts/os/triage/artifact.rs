@@ -1,13 +1,16 @@
 use crate::{
     accessor::{
-        access::Accessor, entry::handle::FileHandle, io::reader::AccessorReader,
-        source::handle::SourceHandle, walk::WalkAccessor,
+        access::Accessor,
+        entry::{handle::FileHandle, locator::SourceId},
+        io::reader::AccessorReader,
+        source::handle::SourceHandle,
+        walk::WalkAccessor,
     },
     artifacts::os::{
         systeminfo::info::{PlatformType, get_platform_enum},
         triage::{
             error::TriageError,
-            reader::{grab_file, write_report},
+            reader::{grab_bytes, grab_file, write_report},
         },
     },
     output::{manager::OutputManager, record::serialize_records_to_stream},
@@ -113,6 +116,14 @@ fn acquire_files(
     source: &SourceHandle,
     zip: &mut ZipWriter<File>,
 ) -> Result<(), TriageError> {
+    if is_ntfs_ads_target(source, target) {
+        if let Ok(file_report) = read_ads_file(target, accessor, source, zip) {
+            report.push(file_report);
+        }
+
+        return Ok(());
+    }
+
     // Combine path with file mask. Most often file mask is a simple glob
     let mut glob_string = format!("{}{}", target.path, target.file_mask);
     // If we are traversing the file system. Then apply the file mask as we traverse
@@ -303,6 +314,45 @@ fn read_file(
     Ok(file_report)
 }
 
+/// For NTFS systems handle ADS attributes
+/// For example UsnJrnl:$J
+fn read_ads_file(
+    target: &TargetOptions,
+    accessor: &mut Accessor,
+    source: &SourceHandle,
+    zip: &mut ZipWriter<File>,
+) -> Result<TriageReport, TriageError> {
+    let path = ads_path(target);
+    info!("Reading NTFS ADS path directly: '{path}'");
+
+    // Should ignore sparse data
+    let bytes = match accessor.source_read_file(source, &path) {
+        Ok(result) => result,
+        Err(err) => {
+            warn!("Could not read ADS path {path}: {err:?}");
+            return Err(TriageError::ReadFile);
+        }
+    };
+
+    let mut file_report = TriageReport {
+        filename: target.file_mask.clone(),
+        full_path: path.clone(),
+        size: bytes.len() as u64,
+        ..Default::default()
+    };
+
+    if let Ok(meta) = accessor.source_stat(source, &path) {
+        file_report.size = meta.meta.size;
+        file_report.created = meta.times.created;
+        file_report.modified = meta.times.modified;
+        file_report.accessed = meta.times.accessed;
+        file_report.changed = meta.times.changed;
+    }
+
+    file_report.md5 = grab_bytes(&path, &bytes, zip)?;
+    Ok(file_report)
+}
+
 /// Acquire a file by parsing the NTFS filesystem. Will bypass locked files
 fn read_file_locked(accessor: &mut Accessor, path: &str) -> Result<AccessorReader, TriageError> {
     let ntfs = format!("ntfs:{path}");
@@ -339,6 +389,25 @@ fn resolve_source_override(
     };
 
     Some(source)
+}
+
+/// Validate we have a ADS attribute
+fn is_ntfs_ads_target(source: &SourceHandle, target: &TargetOptions) -> bool {
+    matches!(source.id(), SourceId::Ntfs(_))
+        && target.file_mask.contains(':')
+        && !target.file_mask.starts_with("regex:")
+        && !has_glob_meta(&target.file_mask)
+}
+
+/// We cannot glob ADS names
+fn has_glob_meta(value: &str) -> bool {
+    value.contains('*') || value.contains('?') || value.contains('[')
+}
+
+/// Return the path to the ADS attribute
+/// Example: C:\$Extend\UsnJrnl:$J
+fn ads_path(target: &TargetOptions) -> String {
+    format!("{}{}", target.path, target.file_mask)
 }
 
 #[cfg(test)]
@@ -775,7 +844,7 @@ mod tests {
 
         let mut accessor = Accessor::with_defaults();
         let handle = resolve_source_override(&target, &mut accessor).unwrap();
-        assert_eq!(handle.display(), "host:");
+        assert_eq!(handle.display(), "host");
     }
 
     #[test]
