@@ -17,7 +17,7 @@ use tracing::{error, warn};
 #[derive(Debug, Default)]
 pub(crate) struct ObjectCache {
     /// `HashMap` of parsed `DataObject` values by file offsets
-    pub(super) objects: HashMap<u64, DataObject>,
+    objects: HashMap<u64, DataObject>,
 }
 
 impl ObjectCache {
@@ -66,5 +66,34 @@ impl ObjectCache {
         self.objects.insert(offset, data_object.clone());
 
         Ok(data_object)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ObjectCache;
+    use crate::accessor::access::Accessor;
+    use std::path::PathBuf;
+
+    #[test]
+    fn test_resolve_caches_by_offset() {
+        let mut test_location = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        test_location.push(
+            "tests/test_data/linux/journal/user-1000@e755452aab34485787b6d73f3035fb8c-000000000000068d-0005ff8ae923c73b.journal",
+        );
+        let mut reader = Accessor::with_defaults()
+            .open_reader(test_location.to_str().unwrap())
+            .unwrap();
+
+        let offset = 3735400;
+        let mut cache = ObjectCache::new();
+
+        let first = cache.resolve(&mut reader, offset, true).unwrap();
+        assert_eq!(cache.len(), 1);
+        assert_eq!(first.message, "_UID=1000");
+
+        let second = cache.resolve(&mut reader, offset, true).unwrap();
+        assert_eq!(cache.len(), 1);
+        assert_eq!(second.message, first.message);
     }
 }

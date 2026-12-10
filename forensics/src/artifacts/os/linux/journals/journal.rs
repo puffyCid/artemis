@@ -315,4 +315,31 @@ mod tests {
         )
         .unwrap();
     }
+
+    #[test]
+    fn test_parse_journal_file_data_object_cache_size() {
+        let mut test_location = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        test_location.push(
+        "tests/test_data/linux/journal/user-1000@e755452aab34485787b6d73f3035fb8c-000000000000068d-0005ff8ae923c73b.journal",
+    );
+
+        let mut reader = Accessor::with_defaults()
+            .open_reader(test_location.to_str().unwrap())
+            .unwrap();
+
+        let mut output = output_options("journal_test", "./tmp", false);
+        let mut cache = ObjectCache::new();
+        get_entries(
+            &mut reader,
+            3738992,
+            true,
+            &mut output,
+            &JournalOptions { alt_dir: None },
+            &FileHandle::host(test_location),
+            &mut cache,
+        )
+        .unwrap();
+
+        assert_eq!(cache.len(), 1392);
+    }
 }
