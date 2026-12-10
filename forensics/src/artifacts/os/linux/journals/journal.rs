@@ -8,12 +8,13 @@ use super::{
 };
 use crate::{
     accessor::{access::Accessor, entry::handle::FileHandle, io::reader::AccessorReader},
+    artifacts::os::linux::journals::objects::cache::ObjectCache,
     output::manager::OutputManager,
     structs::artifacts::os::linux::JournalOptions,
 };
 use common::linux::Journal;
 use std::{collections::HashSet, io::Read};
-use tracing::error;
+use tracing::{debug, error};
 
 /// Parse provided `Journal` file path. Will output results when finished. Use `parse_journal_file` if you want the results
 pub(crate) fn parse_journal(
@@ -59,6 +60,7 @@ pub(crate) fn parse_journal(
         .incompatible_flags
         .contains(&IncompatFlags::Compact);
 
+    let mut cache = ObjectCache::new();
     get_entries(
         &mut reader,
         journal_header.entry_array_offset,
@@ -66,7 +68,10 @@ pub(crate) fn parse_journal(
         manager,
         options,
         file,
+        &mut cache,
     )?;
+
+    debug!("Cache count is '{}'", cache.len());
 
     Ok(())
 }
@@ -114,6 +119,7 @@ pub(crate) fn parse_journal_file(
         next_entry_array_offset: 0,
     };
 
+    let mut cache = ObjectCache::new();
     while offset != last_entry {
         let object_header = ObjectHeader::parse_header(reader, offset)?;
         if object_header.obj_type != ObjectType::EntryArray {
@@ -125,7 +131,8 @@ pub(crate) fn parse_journal_file(
             break;
         }
 
-        let entry_result = EntryArray::walk_all_entries(reader, &object_header.payload, is_compact);
+        let entry_result =
+            EntryArray::walk_all_entries(reader, &object_header.payload, is_compact, &mut cache);
         let mut entry_array = match entry_result {
             Ok((_, result)) => result,
             Err(_err) => {
@@ -156,6 +163,7 @@ fn get_entries(
     manager: &mut OutputManager,
     options: &JournalOptions,
     evidence: &FileHandle,
+    cache: &mut ObjectCache,
 ) -> Result<(), JournalError> {
     let mut offset = array_offset;
     let last_entry = 0;
@@ -182,6 +190,7 @@ fn get_entries(
             manager,
             options,
             evidence,
+            cache,
         );
         let next_offset = match entry_result {
             Ok((_, result)) => result,
@@ -207,7 +216,9 @@ mod tests {
     use super::{get_entries, parse_journal};
     use crate::{
         accessor::{access::Accessor, entry::handle::FileHandle},
-        artifacts::os::linux::journals::journal::parse_journal_file,
+        artifacts::os::linux::journals::{
+            journal::parse_journal_file, objects::cache::ObjectCache,
+        },
         output::manager::OutputManager,
         structs::{
             artifacts::os::linux::JournalOptions,
@@ -262,6 +273,7 @@ mod tests {
             &mut output,
             &JournalOptions { alt_dir: None },
             &FileHandle::host(test_location),
+            &mut ObjectCache::new(),
         )
         .unwrap();
     }

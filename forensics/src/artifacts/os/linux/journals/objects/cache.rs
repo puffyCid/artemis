@@ -1,9 +1,7 @@
-use tracing::{error, warn};
-
 use crate::{
     accessor::io::reader::AccessorReader,
     artifacts::os::linux::journals::{
-        error::JournalError::{self},
+        error::JournalError,
         objects::{
             data::DataObject,
             header::{ObjectHeader, ObjectType},
@@ -11,6 +9,7 @@ use crate::{
     },
 };
 use std::collections::HashMap;
+use tracing::{error, warn};
 
 /// Light cache of parsed journal `DataObjects` by file offset
 ///
@@ -18,7 +17,7 @@ use std::collections::HashMap;
 #[derive(Debug, Default)]
 pub(crate) struct ObjectCache {
     /// HashMap of parsed `DataObject` values by file offsets
-    objects: HashMap<u64, DataObject>,
+    pub(super) objects: HashMap<u64, DataObject>,
 }
 
 impl ObjectCache {
@@ -36,7 +35,7 @@ impl ObjectCache {
 
     /// Check for `DataObject` in our cache.  
     /// If not found, then we will lookup in the journal file and cache for later lookups
-    pub(crate) fn lookup(
+    pub(crate) fn resolve(
         &mut self,
         reader: &mut AccessorReader,
         offset: u64,
