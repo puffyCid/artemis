@@ -44,6 +44,7 @@ fn cleanup(prepared: Prepared) {
 #[bench::windows_jumplists_win11_automatic("windows/jumplists/win11/automatic")]
 #[bench::linux_journal_user_1000("linux/journal/user-1000")]
 #[bench::disks_vhdx_ntfs("disks/vhdx/ntfs")]
+#[bench::macos_fsevents_dls2("macos/fsevents/dls2")]
 fn run_case(prepared: Prepared) -> Prepared {
     run(prepared.case, prepared.dir.path());
     prepared
