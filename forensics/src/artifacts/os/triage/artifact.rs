@@ -57,6 +57,17 @@ pub(crate) fn triage(
 
     // Loop through all triage targets
     for target in &options.targets {
+        if let Some(source_override) = has_source_override(target, &mut accessor) {
+            acquire_files(
+                target,
+                &mut report,
+                &mut accessor,
+                &source_override,
+                &mut zip,
+            )?;
+            continue;
+        }
+
         acquire_files(target, &mut report, &mut accessor, &source, &mut zip)?;
     }
     let mut bytes = serde_json::to_vec(&report).unwrap_or_default();
@@ -306,6 +317,22 @@ fn read_file_locked(accessor: &mut Accessor, path: &str) -> Result<AccessorReade
     Ok(reader)
 }
 
+fn has_source_override(options: &TargetOptions, accessor: &mut Accessor) -> Option<SourceHandle> {
+    let Some(alt_source) = &options.source else {
+        return None;
+    };
+
+    let source = match accessor.open_source(alt_source) {
+        Ok(result) => result,
+        Err(err) => {
+            error!("Could use alternative source '{alt_source}': {err:?}");
+            return None;
+        }
+    };
+
+    Some(source)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::accessor::access::Accessor;
@@ -351,6 +378,7 @@ mod tests {
                 file_mask: String::from("*user*"),
                 recursive: true,
                 recreate_directories: true,
+                source: None,
             }],
         };
 
@@ -368,6 +396,7 @@ mod tests {
                 file_mask: String::from("*user*"),
                 recursive: false,
                 recreate_directories: true,
+                source: None,
             }],
         };
 
@@ -385,6 +414,7 @@ mod tests {
                 file_mask: String::from("*user*"),
                 recursive: true,
                 recreate_directories: true,
+                source: None,
             }],
         };
 
@@ -402,6 +432,7 @@ mod tests {
             file_mask: String::from("*.toml"),
             path: test_location.display().to_string(),
             recreate_directories: false,
+            source: None,
         };
 
         let out = output_options("acquire_files", "./tmp", false);
@@ -577,6 +608,7 @@ mod tests {
             file_mask: String::from("*.log"),
             recursive: true,
             recreate_directories: true,
+            source: None,
         };
 
         let (mut zip, _) = setup_zip("triage_mask");
@@ -606,6 +638,7 @@ mod tests {
             file_mask: String::from(r"regex:keep\..*"),
             recursive: true,
             recreate_directories: true,
+            source: None,
         };
 
         let (mut zip, _) = setup_zip("triage_regex");
@@ -631,6 +664,7 @@ mod tests {
             file_mask: String::from("*.log"),
             recursive: true,
             recreate_directories: true,
+            source: None,
         };
 
         let present = TargetOptions {
@@ -639,6 +673,7 @@ mod tests {
             file_mask: String::from("*.log"),
             recursive: true,
             recreate_directories: true,
+            source: None,
         };
 
         let (mut zip, _) = setup_zip("triage_missing");

@@ -105,13 +105,15 @@ def parseTargets(targets, path, recreate, quiet, accessor, root=None):
                     print("Found compound target: {}. Category is '{}'. Going to bundle all the tkape files in '{}' into one TOML file".format(value, entry.get('Category'), value))
 
                 find_target = findKapeFile(search_root, value)
+                if find_target is None:
+                    continue
                 bundle = parseTKape(find_target, quiet, accessor, root=search_root)
                 values = values + bundle["triage"]["targets"]
         
         # If the FileMask is not set. Default is *
         # https://ericzimmerman.github.io/KapeDocs/#!Pages%5C2.1-Targets.md
         # Lets make that explicit
-        if target_value.get('file_mask') == None:
+        if target_value.get('file_mask') is None:
             target_value['file_mask'] = "*"
 
         target_value['recreate_directories'] = recreate
@@ -119,7 +121,7 @@ def parseTargets(targets, path, recreate, quiet, accessor, root=None):
         # If the Recursive is not set. Default is False
         # https://ericzimmerman.github.io/KapeDocs/#!Pages%5C2.1-Targets.md
         # Lets make that explicit
-        if target_value.get('recursive') == None:
+        if target_value.get('recursive') is None:
             target_value['recursive'] = False
 
         

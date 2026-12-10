@@ -13,4 +13,5 @@ pub struct TargetOptions {
     pub file_mask: String,
     pub recursive: bool,
     pub recreate_directories: bool,
+    pub source: Option<String>,
 }
