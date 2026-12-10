@@ -342,7 +342,6 @@ fn read_ads_file(
     };
 
     if let Ok(meta) = accessor.source_stat(source, &path) {
-        file_report.size = meta.meta.size;
         file_report.created = meta.times.created;
         file_report.modified = meta.times.modified;
         file_report.accessed = meta.times.accessed;
@@ -415,7 +414,10 @@ mod tests {
     use crate::accessor::access::Accessor;
     use crate::accessor::entry::handle::FileHandle;
     use crate::accessor::walk::WalkAccessor;
-    use crate::artifacts::os::triage::artifact::resolve_source_override;
+    use crate::artifacts::os::triage::artifact::{
+        ads_path, has_glob_meta, is_ntfs_ads_target, resolve_source_override,
+    };
+    use crate::artifacts::os::triage::reader::grab_bytes;
     use crate::structs::artifacts::triage::TargetOptions;
     use crate::structs::toml::{OutputConfig, OutputDestination, OutputFormat};
     use crate::{
@@ -880,5 +882,171 @@ mod tests {
         };
 
         triage(&mut output, &options).unwrap();
+    }
+
+    #[test]
+    fn test_has_glob_meta() {
+        assert!(has_glob_meta("*.log"));
+        assert!(has_glob_meta("file?.txt"));
+        assert!(has_glob_meta("file[abc].txt"));
+        assert!(has_glob_meta("*/**/file:size.txt"));
+
+        assert!(!has_glob_meta("$UsnJrnl:$J"));
+        assert!(!has_glob_meta("$Secure:$SDS"));
+        assert!(!has_glob_meta("SOFTWARE"));
+    }
+
+    #[test]
+    fn test_ads_path() {
+        let target = TargetOptions {
+            name: String::from("$J"),
+            path: String::from("C:\\$Extend\\"),
+            file_mask: String::from("$UsnJrnl:$J"),
+            recursive: false,
+            recreate_directories: true,
+            source: Some(String::from("ntfs:C")),
+        };
+
+        assert_eq!(ads_path(&target), "C:\\$Extend\\$UsnJrnl:$J");
+    }
+
+    #[test]
+    fn test_is_ntfs_ads_target_host_false() {
+        let mut accessor = Accessor::with_defaults();
+        let source = accessor.open_source("host:").unwrap();
+
+        let target = TargetOptions {
+            name: String::from("$J"),
+            path: String::from("C:\\$Extend\\"),
+            file_mask: String::from("$UsnJrnl:$J"),
+            recursive: false,
+            recreate_directories: true,
+            source: None,
+        };
+
+        assert!(!is_ntfs_ads_target(&source, &target));
+    }
+
+    #[test]
+    fn test_is_ntfs_ads_target_rejects_glob_and_regex() {
+        let mut accessor = Accessor::with_defaults();
+        // Wont work on non-Windows
+        let Ok(source) = accessor.open_source("ntfs:C") else {
+            return;
+        };
+
+        let glob_mask = TargetOptions {
+            name: String::from("glob"),
+            path: String::from("C:\\$Extend\\"),
+            file_mask: String::from("*$J"),
+            recursive: false,
+            recreate_directories: true,
+            source: None,
+        };
+        assert!(!is_ntfs_ads_target(&source, &glob_mask));
+
+        let regex_mask = TargetOptions {
+            name: String::from("regex"),
+            path: String::from("C:\\$Extend\\"),
+            file_mask: String::from("regex:$UsnJrnl:$J"),
+            recursive: false,
+            recreate_directories: true,
+            source: None,
+        };
+        assert!(!is_ntfs_ads_target(&source, &regex_mask));
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn test_is_ntfs_ads_target_true() {
+        let mut accessor = Accessor::with_defaults();
+        let source = accessor.open_source("ntfs:C").unwrap();
+
+        let target = TargetOptions {
+            name: String::from("$J"),
+            path: String::from("C:\\$Extend\\"),
+            file_mask: String::from("$UsnJrnl:$J"),
+            recursive: false,
+            recreate_directories: true,
+            source: Some(String::from("ntfs:C")),
+        };
+
+        assert!(is_ntfs_ads_target(&source, &target));
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn test_grab_bytes_sanitizes_ads_zip_name() {
+        use zip::ZipArchive;
+
+        let (mut zip, zip_path) = setup_zip("grab_bytes_ads");
+        let path = "C:\\$Extend\\$UsnJrnl:$J";
+        let data = b"usn-data";
+
+        let hash = grab_bytes(path, data, &mut zip).unwrap();
+        assert!(!hash.is_empty());
+        zip.finish().unwrap();
+
+        let archive = ZipArchive::new(File::open(zip_path).unwrap()).unwrap();
+        let name = archive.name_for_index(0).unwrap().unwrap();
+        assert!(!name.contains(':'));
+        assert!(name.contains("$UsnJrnl_$J") || name.contains("$J"));
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn test_read_ads_file_secure_sds() {
+        use crate::artifacts::os::triage::artifact::read_ads_file;
+        use zip::ZipArchive;
+
+        let target = TargetOptions {
+            name: String::from("$SDS"),
+            path: String::from("C:\\"),
+            file_mask: String::from("$Secure:$SDS"),
+            recursive: false,
+            recreate_directories: true,
+            source: Some(String::from("ntfs:C")),
+        };
+
+        let (mut zip, zip_path) = setup_zip("read_ads_secure");
+        let mut accessor = Accessor::with_defaults();
+        let source = accessor.open_source("ntfs:C").unwrap();
+
+        let report = read_ads_file(&target, &mut accessor, &source, &mut zip).unwrap();
+        assert_eq!(report.filename, "$Secure:$SDS");
+        assert_eq!(report.full_path, "C:\\$Secure:$SDS");
+        assert!(!report.md5.is_empty());
+        assert!(report.size > 0);
+
+        zip.finish().unwrap();
+        let archive = ZipArchive::new(File::open(zip_path).unwrap()).unwrap();
+        let name = archive.name_for_index(0).unwrap().unwrap();
+        assert!(!name.contains(':'));
+        assert!(name.contains("$Secure_$SDS") || name.contains("$SDS"));
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn test_acquire_files_ads_usnjrnl() {
+        let target = TargetOptions {
+            name: String::from("$J"),
+            path: String::from("C:\\$Extend\\"),
+            file_mask: String::from("$UsnJrnl:$J"),
+            recursive: false,
+            recreate_directories: true,
+            source: Some(String::from("ntfs:C")),
+        };
+
+        let (mut zip, _) = setup_zip("acquire_ads_usn");
+        let mut report = Vec::new();
+        let mut accessor = Accessor::with_defaults();
+        let source = accessor.open_source("ntfs:C").unwrap();
+
+        acquire_files(&target, &mut report, &mut accessor, &source, &mut zip).unwrap();
+
+        assert_eq!(report.len(), 1);
+        assert_eq!(report[0].filename, "$UsnJrnl:$J");
+        assert!(!report[0].md5.is_empty());
+        assert!(report[0].size > 0);
     }
 }
