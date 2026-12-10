@@ -78,9 +78,7 @@ mod tests {
     #[test]
     fn test_resolve_caches_by_offset() {
         let mut test_location = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        test_location.push(
-            "tests/test_data/linux/journal/user-1000@e755452aab34485787b6d73f3035fb8c-000000000000068d-0005ff8ae923c73b.journal",
-        );
+        test_location.push("tests/test_data/linux/journal/user-1000@e755452aab34485787b6d73f3035fb8c-000000000000068d-0005ff8ae923c73b.journal");
         let mut reader = Accessor::with_defaults()
             .open_reader(test_location.to_str().unwrap())
             .unwrap();
