@@ -83,7 +83,7 @@ pub(crate) const CASES: &[Case] = &[
     },
     Case {
         id: "macos/fsevents/dls2",
-        fixture: "test/test_data/macos/fsevents/DLS2",
+        fixture: "tests/test_data/macos/fsevents/DLS2",
         kind: Kind::Fsevents,
         tier: Tier::Smoke,
     },
