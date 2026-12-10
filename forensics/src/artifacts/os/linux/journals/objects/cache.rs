@@ -16,7 +16,7 @@ use tracing::{error, warn};
 /// Cache is emptied at end of file parsing
 #[derive(Debug, Default)]
 pub(crate) struct ObjectCache {
-    /// HashMap of parsed `DataObject` values by file offsets
+    /// `HashMap` of parsed `DataObject` values by file offsets
     pub(super) objects: HashMap<u64, DataObject>,
 }
 
