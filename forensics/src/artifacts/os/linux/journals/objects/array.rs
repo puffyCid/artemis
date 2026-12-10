@@ -4,6 +4,7 @@ use super::{
 };
 use crate::{
     accessor::{entry::handle::FileHandle, io::reader::AccessorReader},
+    artifacts::os::linux::journals::objects::cache::ObjectCache,
     output::{manager::OutputManager, record::serialize_records_to_stream},
     structs::artifacts::os::linux::JournalOptions,
     utils::{
@@ -31,6 +32,7 @@ impl EntryArray {
         manager: &mut OutputManager,
         options: &JournalOptions,
         evidence: &FileHandle,
+        cache: &mut ObjectCache,
     ) -> nom::IResult<&'a [u8], u64> {
         let (mut input, next_entry_array_offset) = nom_unsigned_eight_bytes(data, Endian::Le)?;
 
@@ -72,7 +74,8 @@ impl EntryArray {
             }
 
             // Parse the log entry
-            let entry_result = Entry::parse_entry(reader, &object_header.payload, is_compact);
+            let entry_result =
+                Entry::parse_entry(reader, &object_header.payload, is_compact, cache);
             let entry = match entry_result {
                 Ok((_, result)) => result,
                 Err(_err) => {
@@ -134,6 +137,7 @@ impl EntryArray {
         reader: &mut AccessorReader,
         data: &'a [u8],
         is_compact: bool,
+        cache: &mut ObjectCache,
     ) -> nom::IResult<&'a [u8], EntryArray> {
         let (mut input, next_entry_array_offset) = nom_unsigned_eight_bytes(data, Endian::Le)?;
 
@@ -172,7 +176,8 @@ impl EntryArray {
                 continue;
             }
 
-            let entry_result = Entry::parse_entry(reader, &object_header.payload, is_compact);
+            let entry_result =
+                Entry::parse_entry(reader, &object_header.payload, is_compact, cache);
             let entry = match entry_result {
                 Ok((_, result)) => result,
                 Err(_err) => {
@@ -413,7 +418,10 @@ mod tests {
         accessor::{access::Accessor, entry::handle::FileHandle},
         artifacts::os::linux::journals::{
             header::{IncompatFlags, JournalHeader},
-            objects::header::{ObjectHeader, ObjectType},
+            objects::{
+                cache::ObjectCache,
+                header::{ObjectHeader, ObjectType},
+            },
         },
         output::manager::OutputManager,
         structs::{
@@ -466,6 +474,7 @@ mod tests {
             &mut output,
             &JournalOptions { alt_dir: None },
             &file,
+            &mut ObjectCache::new(),
         )
         .unwrap();
         assert_eq!(result, 3744448);
@@ -491,8 +500,13 @@ mod tests {
             false
         };
 
-        let (_, result) =
-            EntryArray::walk_all_entries(&mut reader, &object.payload, is_compact).unwrap();
+        let (_, result) = EntryArray::walk_all_entries(
+            &mut reader,
+            &object.payload,
+            is_compact,
+            &mut ObjectCache::new(),
+        )
+        .unwrap();
         assert_eq!(result.entries.len(), 4);
         assert_eq!(result.entries[2].realtime, 1688346965580106);
     }
@@ -517,8 +531,13 @@ mod tests {
             false
         };
 
-        let (_, result) =
-            EntryArray::walk_all_entries(&mut reader, &object.payload, is_compact).unwrap();
+        let (_, result) = EntryArray::walk_all_entries(
+            &mut reader,
+            &object.payload,
+            is_compact,
+            &mut ObjectCache::new(),
+        )
+        .unwrap();
         assert_eq!(result.entries.len(), 4);
         assert_eq!(result.entries[2].realtime, 1688346965580106);
 

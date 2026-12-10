@@ -1,10 +1,9 @@
-use super::header::{ObjectHeader, ObjectType};
 use crate::accessor::io::reader::AccessorReader;
+use crate::artifacts::os::linux::journals::objects::cache::ObjectCache;
 use crate::artifacts::os::linux::journals::objects::data::DataObject;
 use crate::utils::nom_helper::{
     Endian, nom_unsigned_eight_bytes, nom_unsigned_four_bytes, nom_unsigned_sixteen_bytes,
 };
-use tracing::{error, warn};
 
 #[derive(Debug)]
 pub(crate) struct Entry {
@@ -22,6 +21,7 @@ impl Entry {
         reader: &mut AccessorReader,
         data: &'a [u8],
         is_compact: bool,
+        cache: &mut ObjectCache,
     ) -> nom::IResult<&'a [u8], Entry> {
         let (input, seqnum) = nom_unsigned_eight_bytes(data, Endian::Le)?;
         let (input, realtime) = nom_unsigned_eight_bytes(input, Endian::Le)?;
@@ -52,32 +52,10 @@ impl Entry {
                 (0, offset as u64)
             };
 
-            let object_result = ObjectHeader::parse_header(reader, offset);
-            let object_header = match object_result {
-                Ok(result) => result,
-                Err(err) => {
-                    error!["Could not parse object header for data object: {err:?}"];
-                    continue;
-                }
-            };
-
-            if object_header.obj_type != ObjectType::Data {
-                warn!("Did not get Data object type!");
+            let Ok(data_object) = cache.resolve(reader, offset, is_compact) else {
                 continue;
-            }
-
-            let data_result = DataObject::parse_data_object(
-                &object_header.payload,
-                is_compact,
-                &object_header.flag,
-            );
-            let data_object = match data_result {
-                Ok((_, result)) => result,
-                Err(_err) => {
-                    error!("Could not parse data object");
-                    continue;
-                }
             };
+
             entry.data_objects.push(data_object);
         }
 
@@ -88,7 +66,9 @@ impl Entry {
 #[cfg(test)]
 mod tests {
     use super::Entry;
-    use crate::accessor::access::Accessor;
+    use crate::{
+        accessor::access::Accessor, artifacts::os::linux::journals::objects::cache::ObjectCache,
+    };
     use std::path::PathBuf;
 
     #[test]
@@ -109,7 +89,8 @@ mod tests {
             57, 0, 32, 6, 57, 0, 192, 6, 57, 0, 104, 7, 57, 0, 8, 8, 57, 0, 176, 8, 57, 0, 112, 9,
             57, 0, 48, 10, 57, 0, 216, 10, 57, 0, 136, 11, 57, 0, 24, 12, 57, 0,
         ];
-        let (_, result) = Entry::parse_entry(&mut reader, &test_data, true).unwrap();
+        let (_, result) =
+            Entry::parse_entry(&mut reader, &test_data, true, &mut ObjectCache::new()).unwrap();
         assert_eq!(result._boot_id, 0x762DF6838C590B903449FE57EF69A905);
         assert_eq!(result.seqnum, 1677);
         assert_eq!(result._monotonic, 69830830);

@@ -4,6 +4,7 @@ use forensics::{
         artifacts::os::{
             files::FileOptions,
             linux::JournalOptions,
+            macos::FseventsOptions,
             windows::{AmcacheOptions, JumplistsOptions},
         },
         toml::{ArtemisToml, Artifacts, OutputConfig, OutputDestination, OutputFormat},
@@ -35,6 +36,7 @@ enum Kind {
     Jumplist,
     Journal,
     Vhdx,
+    Fsevents,
 }
 
 /// Benchmark type
@@ -77,6 +79,12 @@ pub(crate) const CASES: &[Case] = &[
         id: "disks/vhdx/ntfs",
         fixture: "tests/test_data/disks/vhdx/ntfs.vhdx",
         kind: Kind::Vhdx,
+        tier: Tier::Smoke,
+    },
+    Case {
+        id: "macos/fsevents/dls2",
+        fixture: "tests/test_data/macos/fsevents/DLS2/000000000002469c",
+        kind: Kind::Fsevents,
         tier: Tier::Smoke,
     },
 ];
@@ -157,6 +165,13 @@ fn artifacts(case: &Case) -> Artifacts {
             artifact_name: String::from("journal"),
             journal: Some(JournalOptions {
                 alt_dir: Some(path),
+            }),
+            ..Default::default()
+        },
+        Kind::Fsevents => Artifacts {
+            artifact_name: String::from("fseventsd"),
+            fseventsd: Some(FseventsOptions {
+                alt_file: Some(path),
             }),
             ..Default::default()
         },

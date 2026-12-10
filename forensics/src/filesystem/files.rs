@@ -82,25 +82,6 @@ pub(crate) fn read_text_file(path: &str) -> Result<String, FileSystemError> {
     file_read_text(path)
 }
 
-/// Create a `File` object that can be used to read a file
-pub(crate) fn file_reader(path: &str) -> Result<File, FileSystemError> {
-    // Verify provided path is a file
-    if !is_file(path) {
-        return Err(FileSystemError::NotFile);
-    }
-
-    let read_result = File::open(path);
-    let reader = match read_result {
-        Ok(result) => result,
-        Err(err) => {
-            error!("Failed to open file {path}: {err:?}");
-            return Err(FileSystemError::OpenFile);
-        }
-    };
-
-    Ok(reader)
-}
-
 /// Read a file into memory
 fn file_read(path: &str) -> Result<Vec<u8>, FileSystemError> {
     // Verify provided path is a file
@@ -355,9 +336,8 @@ pub(crate) fn get_filename(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use crate::filesystem::files::{
-        file_extension, file_read_text, file_reader, file_too_large, get_file_size, get_filename,
-        hash_file, hash_file_data, is_file, list_files, list_files_directories, read_file,
-        read_text_file,
+        file_extension, file_read_text, file_too_large, get_file_size, get_filename, hash_file,
+        hash_file_data, is_file, list_files, list_files_directories, read_file, read_text_file,
     };
     use common::files::Hashes;
     use std::path::PathBuf;
@@ -524,12 +504,5 @@ mod tests {
             sha256,
             "e50231ef2d3836b4c27010f87a9b463df336123982f1612f2414df60d3d58560"
         );
-    }
-
-    #[test]
-    fn test_file_reader() {
-        let mut test_location = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        test_location.push("tests/test_data/system/files/test.txt");
-        let _result = file_reader(&test_location.display().to_string()).unwrap();
     }
 }
