@@ -2,36 +2,48 @@ import argparse
 from pathlib import Path
 import yaml
 import tomli_w
+import re
 
 '''
 Scan the provided folder recursively until we find all tkape files
 '''
-def recurseFolder(folder, output, enable, quiet, accessor): 
+def recurseFolder(folder, output, enable, quiet, accessor, root=None): 
+    if root is None:
+        root = folder
+    
     for entry in folder.iterdir():
         # Ignore the !Disabled folder by default
         if entry.name == "!Disabled" and not enable:
             continue
         # Module Kape files are not supported yet
         if entry.is_file() and entry.suffix == ".tkape":
-            parseTKape(entry, quiet, accessor, output)
+            parseTKape(entry, quiet, accessor, output, root, enable)
             continue
         if not entry.is_dir():
             continue
         
-        recurseFolder(entry, output, enable, quiet, accessor)
+        recurseFolder(entry, output, enable, quiet, accessor, root)
 
 '''
 Scan the provided folder recursively until we find a specific tkape file
 Used to bundle Compound Kape collections
 '''
-def findKapeFile(folder, filename):
-    for entry in folder.iterdir():
+def findKapeFile(folder, filename, enable=False):
+    try:
+        entries = list(folder.iterdir())
+    except PermissionError:
+        return None
+
+    for entry in entries:
+        if entry.name == "!Disabled" and not enable:
+            continue
+
         # The Kape file names are case sensitive lol
         if str(entry.name).lower() == filename.lower():
             return entry
         if not entry.is_dir():
             continue
-        result = findKapeFile(entry, filename)
+        result = findKapeFile(entry, filename, enable)
         if result != None:
             return result
 
@@ -39,7 +51,7 @@ def findKapeFile(folder, filename):
 Parse the Kape file and convert to TOML file
 A Kape file is just a YAML file
 '''
-def parseTKape(kape, quiet, accessor, output=None):
+def parseTKape(kape, quiet, accessor, output=None, root=None, enable=False):
     with open(kape, 'r') as file:
         data = yaml.load(file, Loader=yaml.SafeLoader)
     meta = {}
@@ -65,14 +77,17 @@ def parseTKape(kape, quiet, accessor, output=None):
         'source': accessor,
         'targets': [],
     }
-    triage_targets['targets'] = parseTargets(targets, kape, recreate, quiet, accessor)
+    triage_targets['targets'] = parseTargets(targets, kape, recreate, quiet, accessor, root, enable)
     options['triage'] = triage_targets
     meta['artifacts'].append(options)
     if output == None:
         return options
-    out_path = Path("{}/{}".format(output, kape.parent))
+
+    relative_dir = kape.parent.relative_to(root) if root is not None else Path(kape.parent.name)
+
+    out_path = Path(output) / relative_dir
     out_path.mkdir(parents=True, exist_ok=True)
-    with open("{}/{}/{}.toml".format(output, kape.parent, kape.stem), 'wb') as file:
+    with open(out_path/f"{kape.stem}.toml", 'wb') as file:
         tomli_w.dump(meta, file)
 
 '''
@@ -80,8 +95,10 @@ Parse the Targets associated with the Kape file
 Points to files to acquire or to other tkape files
 If it points to another tkape file, we bundle them into one TOML file
 '''
-def parseTargets(targets, path, recreate, quiet, accessor):
+def parseTargets(targets, path, recreate, quiet, accessor, root=None, enable=False):
     values = []
+    search_root = root if root is not None else path.parent
+
     for entry in targets:
         target_value = {}
         for key, value in entry.items():
@@ -95,14 +112,18 @@ def parseTargets(targets, path, recreate, quiet, accessor):
                 if not quiet:
                     print("Found compound target: {}. Category is '{}'. Going to bundle all the tkape files in '{}' into one TOML file".format(value, entry.get('Category'), value))
 
-                find_target = findKapeFile(Path(path.parts[0]), value)
-                bundle = parseTKape(find_target, quiet, accessor)
+                find_target = findKapeFile(search_root, value, enable)
+                if find_target is None:
+                    if not quiet:
+                        print("Could not find compound target: {}".format(value))
+                    continue
+                bundle = parseTKape(find_target, quiet, accessor, root=search_root, enable=enable)
                 values = values + bundle["triage"]["targets"]
         
         # If the FileMask is not set. Default is *
         # https://ericzimmerman.github.io/KapeDocs/#!Pages%5C2.1-Targets.md
         # Lets make that explicit
-        if target_value.get('file_mask') == None:
+        if target_value.get('file_mask') is None:
             target_value['file_mask'] = "*"
 
         target_value['recreate_directories'] = recreate
@@ -110,7 +131,7 @@ def parseTargets(targets, path, recreate, quiet, accessor):
         # If the Recursive is not set. Default is False
         # https://ericzimmerman.github.io/KapeDocs/#!Pages%5C2.1-Targets.md
         # Lets make that explicit
-        if target_value.get('recursive') == None:
+        if target_value.get('recursive') is None:
             target_value['recursive'] = False
 
         
@@ -185,10 +206,57 @@ def parseTargets(targets, path, recreate, quiet, accessor):
         '''
         if ".tkape" in target_value.get("path") and len(Path(target_value.get("path")).parts) == 1:
             continue
-        triage = target_value
-        values.append(triage)
+        
+        override = target_source_override(
+            accessor,
+            entry,
+            target_value.get("path"),
+            target_value.get("file_mask"),
+        )
+
+        if override is not None:
+            target_value["source"] = override
+            if not quiet:
+                print(
+                    "Using {} for target '{}' ({})".format(
+                        override,
+                        target_value.get("name"),
+                        target_value.get("file_mask"),
+                    )
+                )
+
+        values.append(target_value)
 
     return values
+
+'''
+Override the the default collection source with raw disk access
+
+For KAPE the value "AlwaysAddToQueue" represents raw disk access
+'''
+def target_source_override(accessor, entry, path, file_mask):
+    if not accessor.lower().startswith("host") :
+        return None
+
+    use_ntfs = bool(entry.get("AlwaysAddToQueue"))
+    if not use_ntfs:
+        return None
+
+    drive = drive_from_path(path) or "C"
+    return f"ntfs:{drive}"
+
+'''
+Return drive letter
+'''
+def drive_from_path(path):
+    if not path:
+        return None
+    
+    match = re.match(r"^([A-Za-z]):", path)
+    if match:
+        return match.group(1).upper()
+
+    return None
 
 def selectSource(accessor):
     match accessor:

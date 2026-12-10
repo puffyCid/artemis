@@ -56,6 +56,35 @@ pub(crate) fn grab_file(
     Ok(md5_string)
 }
 
+/// Put existing bytes into triage zip collection
+pub(crate) fn grab_bytes(
+    path: &str,
+    bytes: &[u8],
+    zip: &mut ZipWriter<File>,
+) -> Result<String, TriageError> {
+    let method = CompressionMethod::DEFLATE;
+    let options = SimpleFileOptions::default().compression_method(method);
+
+    if let Err(err) = zip.start_file_from_path(path.replace(':', "_"), options) {
+        error!("Failed to start file bytes into zip: {err:?}");
+        return Err(TriageError::ReadFile);
+    }
+
+    let mut md5 = IoWrapper(Md5::new());
+    if let Err(err) = md5.write_all(bytes) {
+        error!("Failed to hash bytes: {err:?}");
+        return Err(TriageError::ReadFile);
+    }
+    if let Err(err) = zip.write_all(bytes) {
+        error!("Failed to write bytes into zip: {err:?}");
+        return Err(TriageError::ReadFile);
+    }
+
+    let hash = md5.0.finalize();
+    let mut buf = [0u8; 32];
+    Ok(encode_str(&hash, &mut buf).unwrap_or_default().to_string())
+}
+
 /// Write the triage JSON report to the triage zip file
 pub(crate) fn write_report(
     zip: &mut ZipWriter<File>,

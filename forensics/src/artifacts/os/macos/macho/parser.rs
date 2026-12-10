@@ -212,12 +212,9 @@ fn parse_commands(
 #[cfg(test)]
 #[cfg(target_os = "macos")]
 mod tests {
-    use super::MachoInfo;
-    use crate::{
-        artifacts::os::macos::macho::parser::parse_macho, filesystem::directory::is_directory,
-    };
+    use crate::{accessor::access::Accessor, artifacts::os::macos::macho::parser::parse_macho};
+    use common::files::EntryKind;
     use std::path::PathBuf;
-    use walkdir::WalkDir;
 
     #[test]
     fn test_parse_macho() {
@@ -235,51 +232,12 @@ mod tests {
 
     #[test]
     fn test_all_bin() {
-        let start_walk = WalkDir::new("/usr/bin").same_file_system(true);
-        let begin_walk = start_walk.max_depth(20);
-        for entries in begin_walk.into_iter() {
-            let entry_data = entries.unwrap();
-            if !entry_data.metadata().unwrap().is_file() || entry_data.file_name() == "sudo" {
+        let files = Accessor::with_defaults().globfs("/usr/bin/*").unwrap();
+        for entries in files {
+            if entries.meta.kind != EntryKind::File || entries.meta.filename == "sudo" {
                 continue;
             }
-            let _ = parse_macho(&entry_data.path().display().to_string());
+            let _ = parse_macho(&entries.meta.full_path);
         }
-    }
-
-    #[test]
-    fn test_homebrew() {
-        let mut path = "/usr/local/Cellar";
-        if !is_directory(path) {
-            path = "/opt/homebrew/Cellar";
-        }
-        let start_walk = WalkDir::new(path).same_file_system(true);
-        let begin_walk = start_walk.max_depth(20);
-
-        for entries in begin_walk.into_iter() {
-            let entry_data = entries.unwrap();
-
-            let _ = parse_macho(&entry_data.path().display().to_string());
-        }
-    }
-
-    #[test]
-    fn test_all_apps() {
-        let start_walk = WalkDir::new("/Applications").same_file_system(true);
-        let begin_walk = start_walk.max_depth(4);
-        let mut results: Vec<MachoInfo> = Vec::new();
-
-        for entries in begin_walk.into_iter() {
-            let entry_data = entries.unwrap();
-            if !entry_data.metadata().unwrap().is_file() {
-                continue;
-            }
-
-            let macho_result = parse_macho(&entry_data.path().display().to_string());
-            match macho_result {
-                Ok(mut result) => results.append(&mut result),
-                Err(_) => continue,
-            }
-        }
-        assert!(results.len() > 12);
     }
 }

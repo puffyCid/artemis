@@ -6,11 +6,12 @@ pub struct TriageOptions {
     pub targets: Vec<TargetOptions>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, Default)]
 pub struct TargetOptions {
     pub name: String,
     pub path: String,
     pub file_mask: String,
     pub recursive: bool,
     pub recreate_directories: bool,
+    pub source: Option<String>,
 }

@@ -1,16 +1,27 @@
 use super::error::CompressionError;
-use crate::filesystem::files::file_reader;
+use crate::accessor::{access::Accessor, walk::WalkAccessor};
 use std::{
     fs::File,
     io::{Read, copy},
 };
 use tracing::{error, warn};
-use walkdir::WalkDir;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 /// Compress the output directory to a zip file
 pub(crate) fn compress_output_zip(directory: &str, zip_name: &str) -> Result<(), CompressionError> {
-    let output_files = WalkDir::new(directory);
+    let mut accessor = Accessor::with_defaults();
+    let source = accessor.open_source("host:").map_err(|err| {
+        error!("Could not open host accessor for zip output: {err:?}");
+        CompressionError::CompressCreate
+    })?;
+
+    let limit = 1000;
+    let mut walk = WalkAccessor::new(&source, directory)
+        .map_err(|err| {
+            error!("Could not walk output directory {directory}: {err:?}");
+            CompressionError::CompressCreate
+        })?
+        .max_depth(limit);
 
     let zip_file_result = File::create(format!("{zip_name}.zip"));
     let zip_file = match zip_file_result {
@@ -22,43 +33,35 @@ pub(crate) fn compress_output_zip(directory: &str, zip_name: &str) -> Result<(),
     };
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     let mut zip_writer = ZipWriter::new(zip_file);
-    for entries in output_files {
-        let entry = match entries {
-            Ok(result) => result,
+
+    while let Some(item) = walk.next(&accessor) {
+        let entry = match item {
+            Ok(result) => result.entry,
             Err(err) => {
                 warn!("Failed to get output file info: {err:?}");
                 continue;
             }
         };
-        if !entry.path().is_file() {
+
+        if !entry.is_file() {
             continue;
         }
 
-        let name_result = entry.file_name().to_str();
-        let name = if let Some(result) = name_result {
-            result
-        } else {
-            warn!("Failed to get target filename");
+        let Some(handle) = entry.handle.as_file() else {
             continue;
         };
 
+        let name = &entry.meta.filename;
         if let Err(err) = zip_writer.start_file(name, options) {
             warn!("Could not start file to zip: {err:?}");
             continue;
         }
 
-        let path_result = entry.path().to_str();
-        let path = if let Some(result) = path_result {
-            result
-        } else {
-            warn!("Failed to get target path");
-            continue;
-        };
-
+        let path = &entry.meta.full_path;
         // Read 64MB of data at a time
         let bytes_limit = 1024 * 1024 * 64;
         let mut buf = vec![0; bytes_limit];
-        let mut reader = match file_reader(path) {
+        let mut reader = match accessor.source_open_reader_handle(&source, handle) {
             Ok(result) => result,
             Err(err) => {
                 warn!("Could not read file {path}: {err:?}");
@@ -86,13 +89,11 @@ pub(crate) fn compress_output_zip(directory: &str, zip_name: &str) -> Result<(),
             }
         }
     }
-    let finish_result = zip_writer.finish();
-    match finish_result {
-        Ok(_) => {}
-        Err(err) => {
-            warn!("Could not finish compressing to zip: {err:?}");
-        }
+
+    if let Err(err) = zip_writer.finish() {
+        warn!("Could not finish compressing to zip: {err:?}");
     }
+
     Ok(())
 }
 
