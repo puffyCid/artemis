@@ -45,8 +45,8 @@ pub(crate) fn triage(
     let mut accessor = Accessor::with_defaults();
 
     // For now this Triage artifact is inspired by KAPE
-    // Which supports running on a live system
-    // Maybe in future the Triage artifact can support other accessor types (ex: disk images)
+    // Which only supports running on a live Windows system
+    // However we support non-Windows systems and can also run against disk images
     let source = match accessor.open_source(&options.source) {
         Ok(result) => result,
         Err(err) => {
@@ -57,7 +57,7 @@ pub(crate) fn triage(
 
     // Loop through all triage targets
     for target in &options.targets {
-        if let Some(source_override) = has_source_override(target, &mut accessor) {
+        if let Some(source_override) = resolve_source_override(target, &mut accessor) {
             acquire_files(
                 target,
                 &mut report,
@@ -317,7 +317,12 @@ fn read_file_locked(accessor: &mut Accessor, path: &str) -> Result<AccessorReade
     Ok(reader)
 }
 
-fn has_source_override(options: &TargetOptions, accessor: &mut Accessor) -> Option<SourceHandle> {
+/// If the target overrides the collection source. Use the override
+/// Most common on Windows when user wants to acquire NTFS system files like $MFT
+fn resolve_source_override(
+    options: &TargetOptions,
+    accessor: &mut Accessor,
+) -> Option<SourceHandle> {
     let Some(alt_source) = &options.source else {
         return None;
     };
@@ -325,7 +330,10 @@ fn has_source_override(options: &TargetOptions, accessor: &mut Accessor) -> Opti
     let source = match accessor.open_source(alt_source) {
         Ok(result) => result,
         Err(err) => {
-            error!("Could use alternative source '{alt_source}': {err:?}");
+            error!(
+                "Could not use alt source '{alt_source}' for '{}': {err:?}",
+                options.name
+            );
             return None;
         }
     };
