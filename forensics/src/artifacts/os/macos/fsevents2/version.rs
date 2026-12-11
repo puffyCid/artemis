@@ -1,4 +1,4 @@
-/// FsEvents version types
+/// `FsEvents` version types
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum FsEventsVersion {
     /// Version 1 signature

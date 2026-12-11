@@ -26,20 +26,20 @@ impl FsEventsHeader {
 }
 
 /// Parse the `FsEvents` header
-pub(crate) fn parse_header<'a>(
+pub(super) fn parse_header<'a>(
     input: &'a [u8],
     path: &str,
 ) -> FsEventsResult<(&'a [u8], FsEventsHeader)> {
     let (input, sig) =
-        nom_u32(input, "signature").map_err(|_| FsEventsError::truncated(path, "signature"))?;
+        nom_u32(input, "signature").map_err(|_err| FsEventsError::truncated(path, "signature"))?;
 
     let version =
         FsEventsVersion::parse(sig).ok_or_else(|| FsEventsError::unknown_signature(path, sig))?;
 
     let (input, _padding) =
-        nom_u32(input, "padding").map_err(|_| FsEventsError::truncated(path, "padding"))?;
-    let (input, stream_size) =
-        nom_u32(input, "stream_size").map_err(|_| FsEventsError::truncated(path, "stream_size"))?;
+        nom_u32(input, "padding").map_err(|_err| FsEventsError::truncated(path, "padding"))?;
+    let (input, stream_size) = nom_u32(input, "stream_size")
+        .map_err(|_err| FsEventsError::truncated(path, "stream_size"))?;
 
     let header_size = 12;
     if stream_size < header_size {

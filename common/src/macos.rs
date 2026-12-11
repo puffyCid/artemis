@@ -186,7 +186,7 @@ pub struct FsEvents {
 }
 
 /// FsEvents Flags
-#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
 pub enum FsEventsFlag {
     Created,
     Removed,

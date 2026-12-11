@@ -7,7 +7,7 @@
  * These functions help reduce the repetitiveness of converting bytes to a number
  */
 use nom::{
-    bytes::complete::take,
+    bytes::complete::{take, take_while},
     number::complete::{
         be_i16, be_i32, be_i64, be_u8, be_u16, be_u32, be_u64, be_u128, le_i16, le_i32, le_i64,
         le_u8, le_u16, le_u32, le_u64, le_u128,
@@ -138,6 +138,16 @@ pub(crate) fn nom_take<'a>(
     reason: &str,
 ) -> AccessorResult<(&'a [u8], &'a [u8])> {
     take::<_, _, nom::error::Error<_>>(len)(input).map_err(|_err| AccessorError::volume(reason))
+}
+
+/// Nom `take_while` helper for the Accessor
+pub(crate) fn nom_take_while<'a>(
+    input: &'a [u8],
+    value: u8,
+    reason: &str,
+) -> AccessorResult<(&'a [u8], &'a [u8])> {
+    take_while::<_, _, nom::error::Error<_>>(|b| b != value)(input)
+        .map_err(|_err| AccessorError::volume(reason))
 }
 
 /// Nom `le_u8` helper for the Accessor
