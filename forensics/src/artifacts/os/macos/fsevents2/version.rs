@@ -36,7 +36,7 @@ impl FsEventsVersion {
         }
     }
 
-    //// Check if Node ID exists
+    /// Check if Node ID exists
     pub(super) fn has_node(self) -> bool {
         self != Self::Dls1
     }
