@@ -28,14 +28,18 @@ walkthrough on using artemis
 
 ```
 artemis -h
+A cross platform forensic parser
+
 Usage: artemis [OPTIONS] [COMMAND]
 
 Commands:
   acquire  Acquire forensic artifacts
+  disk     View a disk image info
   help     Print this message or the help of the given subcommand(s)
 
 Options:
   -t, --toml <TOML>              Full path to TOML collector
+  -l, --logging <LOGGING>        Logging level (error, warn, info, debug, trace) [default: warn]
   -d, --decode <DECODE>          Base64 encoded TOML file
   -j, --javascript <JAVASCRIPT>  Full path to JavaScript file
   -h, --help                     Print help
@@ -51,49 +55,50 @@ Acquire forensic artifacts
 Usage: artemis acquire [OPTIONS] [COMMAND]
 
 Commands:
-  processes            Collect processes
-  connections          Collect network connections
-  filelisting          Pull filelisting
-  systeminfo           Get systeminfo
-  prefetch             windows: Parse Prefetch
-  eventlogs            windows: Parse EventLogs
-  shimdb               windows: Parse ShimDatabase
-  registry             windows: Parse Registry
-  userassist           windows: Parse Userassist
-  shimcache            windows: Parse Shimcache
-  shellbags            windows: Parse Shellbags
-  amcache              windows: Parse Amcache
-  shortcuts            windows: Parse Shortcuts
-  usnjrnl              windows: Parse UsnJrnl
-  bits                 windows: Parse BITS
-  srum                 windows: Parse SRUM
-  users-windows        windows: Parse Users
-  search               windows: Parse Windows Search
-  tasks                windows: Parse Windows Tasks
-  services             windows: Parse Windows Services
-  jumplists            windows: Parse Jumplists
-  recyclebin           windows: Parse RecycleBin
-  wmipersist           windows: Parse WMI Repository
-  outlook              windows: Parse Outlook messages
-  mft                  windows: Parse MFT file
-  users-macos          macos: Collect local users
-  fsevents             macos: Parse FsEvents entries
-  loginitems           macos: Parse LoginItems
-  launchd              macos: Parse Launch Daemons and Agents
-  groups-macos         macos: Collect local groups
-  unifiedlogs          macos: Parse the Unified Logs
-  sudologs-macos       macos: Parse Sudo log entries from Unified Logs
-  spotlight            macos: Parse the Spotlight database
-  sudologs-linux       linux: Grab Sudo logs
-  journals             linux: Parse systemd Journal files
-  logons               linux: Parse Logon files
-  help                 Print this message or the help of the given subcommand(s)
+  processes       Collect processes
+  connections     Collect network connections
+  filelisting     Pull filelisting
+  systeminfo      Get systeminfo
+  prefetch        windows: Parse Prefetch
+  eventlogs       windows: Parse EventLogs
+  shimdb          windows: Parse ShimDatabase
+  registry        windows: Parse Registry
+  userassist      windows: Parse Userassist
+  shimcache       windows: Parse Shimcache
+  shellbags       windows: Parse Shellbags
+  amcache         windows: Parse Amcache
+  shortcuts       windows: Parse Shortcuts
+  usnjrnl         windows: Parse UsnJrnl
+  bits            windows: Parse BITS
+  srum            windows: Parse SRUM
+  users-windows   windows: Parse Users
+  search          windows: Parse Windows Search
+  tasks           windows: Parse Windows Tasks
+  services        windows: Parse Windows Services
+  jumplists       windows: Parse Jumplists
+  recyclebin      windows: Parse RecycleBin
+  wmipersist      windows: Parse WMI Repository
+  outlook         windows: Parse Outlook messages
+  mft             windows: Parse MFT file
+  users-macos     macos: Collect local users
+  fsevents        macos: Parse FsEvents entries
+  loginitems      macos: Parse LoginItems
+  launchd         macos: Parse Launch Daemons and Agents
+  groups-macos    macos: Collect local groups
+  unifiedlogs     macos: Parse the Unified Logs
+  sudologs-macos  macos: Parse Sudo log entries from Unified Logs
+  spotlight       macos: Parse the Spotlight database
+  sudologs-linux  linux: Grab Sudo logs
+  journal         linux: Parse systemd Journal files
+  logons          linux: Parse Logon files
+  help            Print this message or the help of the given subcommand(s)
 
 Options:
-      --format <FORMAT>          Output format. JSON or JSONL or CSV [default: JSON]
+      --format <FORMAT>          Output format. JSON, JSONL, CSV, XML, Parquet, Sqlite, Discard, Console, or Timeline [default: JSONL]
       --output-dir <OUTPUT_DIR>  Optional output directory for storing results [default: ./tmp]
       --compress                 GZIP Compress results
-      --timeline                 Timeline parsed data. Output is always JSONL
+      --start <START>            Start time to use when timelining. Requires timeline format
+      --end <END>                End time to use when timelining. Requires timeline format
   -h, --help                     Print help
 
 

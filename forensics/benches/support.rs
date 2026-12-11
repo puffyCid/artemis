@@ -169,8 +169,8 @@ fn artifacts(case: &Case) -> Artifacts {
             ..Default::default()
         },
         Kind::Fsevents => Artifacts {
-            artifact_name: String::from("fseventsd"),
-            fseventsd: Some(FseventsOptions {
+            artifact_name: String::from("fsevents"),
+            fsevents: Some(FseventsOptions {
                 alt_file: Some(path),
             }),
             ..Default::default()

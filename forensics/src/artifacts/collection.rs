@@ -5,7 +5,7 @@ use super::{
         files::artifact::filelisting,
         linux::artifacts::{journals, logons, sudo_logs_linux},
         macos::artifacts::{
-            fseventsd, groups_macos, launchd, loginitems, spotlight, sudo_logs_macos, unifiedlogs,
+            fsevents, groups_macos, launchd, loginitems, spotlight, sudo_logs_macos, unifiedlogs,
             users_macos,
         },
         processes::artifact::processes,
@@ -62,16 +62,16 @@ pub(crate) fn collect(mut collector: ArtemisToml) -> Result<(), CollectionError>
                     }
                 }
             }
-            "fseventsd" if !skip(&artifacts.fseventsd, &collector.marker, artifact) => {
-                let options = match &artifacts.fseventsd {
+            "fsevents" if !skip(&artifacts.fsevents, &collector.marker, artifact) => {
+                let options = match &artifacts.fsevents {
                     Some(result_data) => result_data,
                     _ => continue,
                 };
-                let results = fseventsd(&mut manager, options);
+                let results = fsevents(&mut manager, options);
                 match results {
-                    Ok(_) => info!("Collected fseventsd"),
+                    Ok(_) => info!("Collected fsevents"),
                     Err(err) => {
-                        error!("Failed to parse fseventsd: {err:?}");
+                        error!("Failed to parse fsevents: {err:?}");
                         manager.write_failed_artifact(artifact, options);
                     }
                 }

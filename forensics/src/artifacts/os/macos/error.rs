@@ -2,7 +2,7 @@ use std::fmt;
 
 #[derive(Debug)]
 pub(crate) enum MacArtifactError {
-    FsEventsd,
+    FsEvents,
     UnifiedLogs,
     Output,
     Serialize,
@@ -15,7 +15,7 @@ impl std::error::Error for MacArtifactError {}
 impl fmt::Display for MacArtifactError {
     fn fmt<'a>(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            MacArtifactError::FsEventsd => write!(f, "Failed to parse FsEvents"),
+            MacArtifactError::FsEvents => write!(f, "Failed to parse FsEvents"),
             MacArtifactError::UnifiedLogs => write!(f, "Failed to parse Unified Logs"),
             MacArtifactError::Output => write!(f, "Failed to output data"),
             MacArtifactError::Serialize => write!(f, "Artemis failed serialize artifact data"),

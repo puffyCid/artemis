@@ -178,8 +178,8 @@ fn setup_artifact(artifact: &CommandArgs) -> Artifacts {
             let options = FseventsOptions {
                 alt_file: alt_file.clone(),
             };
-            collect.fseventsd = Some(options);
-            collect.artifact_name = String::from("fseventsd");
+            collect.fsevents = Some(options);
+            collect.artifact_name = String::from("fsevents");
         }
         CommandArgs::GroupsMacos { alt_dir } => {
             let options = MacosGroupsOptions {

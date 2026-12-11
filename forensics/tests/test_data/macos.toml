@@ -21,8 +21,8 @@ artifact_name = "loginitems"
 [artifacts.loginitems]
 
 [[artifacts]]
-artifact_name = "fseventsd"
-[artifacts.fseventsd]
+artifact_name = "fsevents"
+[artifacts.fsevents]
 
 [[artifacts]]
 artifact_name = "launchd"

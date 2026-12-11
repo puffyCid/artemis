@@ -1,7 +1,7 @@
 use super::{
     accounts::{groups::grab_groups, users::grab_users},
     error::MacArtifactError,
-    fsevents::parser::grab_fseventsd,
+    fsevents::parser::grab_fsevents,
     launchd::launchdaemon::grab_launchd,
     loginitems::parser::grab_loginitems,
     spotlight::parser::grab_spotlight,
@@ -97,13 +97,13 @@ pub(crate) fn groups_macos(
 }
 
 /// Parse macOS `FsEvents`
-pub(crate) fn fseventsd(
+pub(crate) fn fsevents(
     manager: &mut OutputManager,
     options: &FseventsOptions,
 ) -> Result<(), MacArtifactError> {
-    if let Err(err) = grab_fseventsd(options, manager) {
-        warn!("Failed to parse fseventsd: {err:?}");
-        return Err(MacArtifactError::FsEventsd);
+    if let Err(err) = grab_fsevents(options, manager) {
+        warn!("Failed to parse fsevents: {err:?}");
+        return Err(MacArtifactError::FsEvents);
     }
 
     Ok(())
@@ -198,7 +198,7 @@ mod tests {
     use crate::structs::toml::{OutputConfig, OutputDestination, OutputFormat};
     use crate::{
         artifacts::os::macos::artifacts::{
-            fseventsd, groups_macos, launchd, loginitems, spotlight, sudo_logs_macos, unifiedlogs,
+            fsevents, groups_macos, launchd, loginitems, spotlight, sudo_logs_macos, unifiedlogs,
             users_macos,
         },
         output::manager::OutputManager,
@@ -248,10 +248,10 @@ mod tests {
 
     #[test]
     #[ignore = "Takes a long time to run"]
-    fn test_fseventsd() {
-        let mut output = output_options("fseventsd_test", "./tmp", false);
+    fn test_fsevents() {
+        let mut output = output_options("fsevents_test", "./tmp", false);
 
-        let status = fseventsd(&mut output, &FseventsOptions { alt_file: None }).unwrap();
+        let status = fsevents(&mut output, &FseventsOptions { alt_file: None }).unwrap();
         assert_eq!(status, ());
     }
 

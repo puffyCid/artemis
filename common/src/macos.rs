@@ -171,7 +171,7 @@ pub enum VolumeFlags {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct FsEvents {
     /**Flags associated with `FsEvent` record */
-    pub flags: Vec<String>,
+    pub flags: Vec<FsEventsFlag>,
     /**Full path for `FsEvent` record */
     pub path: String,
     /**Node ID for the `FsEvent` record */
@@ -183,6 +183,37 @@ pub struct FsEvents {
     pub evidence_modified: String,
     pub evidence_changed: String,
     pub evidence_accessed: String,
+}
+
+/// FsEvents Flags
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
+pub enum FsEventsFlag {
+    Created,
+    Removed,
+    InodeMetadataModified,
+    Renamed,
+    Modified,
+    Exchange,
+    FinderInfoModified,
+    DirectoryCreated,
+    PermissionChanged,
+    ExtendedAttributeModified,
+    ExtendedAttributeRemoved,
+    DocumentCreated,
+    DocumentRevision,
+    UnmountPending,
+    ItemCloned,
+    NotificationClone,
+    ItemTruncated,
+    DirectoryEvent,
+    LastHardLinkRemoved,
+    IsHardLink,
+    IsSymbolicLink,
+    IsFile,
+    IsDirectory,
+    Mount,
+    Unmount,
+    EndOfTransaction,
 }
 
 #[derive(Debug, Serialize)]
