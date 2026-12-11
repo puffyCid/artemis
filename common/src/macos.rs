@@ -185,6 +185,36 @@ pub struct FsEvents {
     pub evidence_accessed: String,
 }
 
+/// FsEvents Flags
+#[derive(Debug, Serialize, Deserialize)]
+pub enum FsEventsFlags {
+    Created,
+    Removed,
+    InodeMetadataModified,
+    Renamed,
+    Modified,
+    Exchange,
+    FinderInfoModified,
+    DirectoryCreated,
+    PermissionChanged,
+    ExtendedAttributeModified,
+    ExtendedAttributeRemoved,
+    DocumentCreated,
+    UnmountPending,
+    ItemCloned,
+    NotificationClone,
+    ItemTruncated,
+    DirectoryEvent,
+    LastHardLinkRemoved,
+    IsHardLink,
+    IsSymbolicLink,
+    IsFile,
+    IsDirectory,
+    Mount,
+    Unmount,
+    EndOfTransaction,
+}
+
 #[derive(Debug, Serialize)]
 pub struct LaunchdPlist {
     pub launchd_data: Dictionary,
