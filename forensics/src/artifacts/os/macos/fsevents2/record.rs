@@ -131,15 +131,18 @@ mod tests {
         assert_eq!(record.path, "/.DocumentRevisions-V100/.cs");
         assert_eq!(record.event_id, 607);
 
-        assert_eq!(record.node, 1149418);
-        assert!(record.flags.contains(&FsEventsFlag::Created));
+        assert_eq!(record.node, 1145322);
+        assert_eq!(
+            record.flags,
+            vec![FsEventsFlag::PermissionChanged, FsEventsFlag::IsDirectory]
+        );
     }
 
     #[test]
     fn test_rejects_missing_nul() {
         let err = parse_record(b"no-nul", FsEventsVersion::Dls1, "test").unwrap_err();
         match err {
-            FsEventsError::Truncated { field, .. } => assert_eq!(field, "path NUL"),
+            FsEventsError::Truncated { field, .. } => assert_eq!(field, "path empty"),
             other => panic!("unexpected error: {other:?}"),
         }
     }

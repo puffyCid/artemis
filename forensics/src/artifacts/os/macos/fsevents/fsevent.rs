@@ -355,6 +355,7 @@ mod tests {
         let (results, data) = fsevents_data(&test, &FileHandle::host("test")).unwrap();
         assert_eq!(results.len(), 0);
         assert_eq!(data.len(), 1);
+        println!("{data:?}");
     }
 
     #[test]
