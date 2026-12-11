@@ -30,7 +30,7 @@ fn parse_fsevents_data(data: &[u8], path: &str) -> FsEventsResult<Vec<RawFsEvent
 
         let remaining_bytes = remaining.len();
         if remaining_bytes < payload_size {
-            error!("Payload size ({payload_size}) larger than remaining bytes ({remaining_bytes})");
+            error!("Payload ({payload_size}) larger than remaining ({remaining_bytes}): {path}");
             break;
         }
 

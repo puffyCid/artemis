@@ -115,7 +115,7 @@ pub struct Artifacts {
     pub groups_macos: Option<MacosGroupsOptions>,
     pub launchd: Option<LaunchdOptions>,
     pub loginitems: Option<LoginitemsOptions>,
-    pub fseventsd: Option<FseventsOptions>,
+    pub fsevents: Option<FseventsOptions>,
     pub sudologs_macos: Option<MacosSudoOptions>,
     pub spotlight: Option<SpotlightOptions>,
     pub journal: Option<JournalOptions>,

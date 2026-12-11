@@ -32,7 +32,7 @@ fn test_fsevents_parser() {
         }
         let output_file = value.to_str().unwrap();
 
-        if output_file.contains("/fseventsd_")
+        if output_file.contains("/fsevents_")
             && output_file.ends_with(".jsonl")
             && !output_file.contains("/artemis_")
         {

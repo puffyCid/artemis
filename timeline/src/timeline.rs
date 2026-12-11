@@ -51,7 +51,7 @@ pub fn timeline_artifact(
         "launchd" => launchd(data, start, end),
         "outlook" => outlook(data, start, end),
         "loginitems" => loginitems(data, start, end),
-        "fseventsd" => fsevents(data, start, end),
+        "fsevents" => fsevents(data, start, end),
         "users-macos" => users_macos(data, start, end),
         "groups-macos" => groups_macos(data),
         "unifiedlogs" => unifiedlogs(data, start, end),

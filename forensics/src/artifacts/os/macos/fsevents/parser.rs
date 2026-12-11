@@ -47,7 +47,7 @@ pub(crate) fn grab_fsevents(
         };
 
         for entry in files {
-            if entry.meta.kind != EntryKind::File || entry.meta.filename == "fsevents-uuid" {
+            if entry.meta.kind != EntryKind::File || entry.meta.filename == "fseventsd-uuid" {
                 continue;
             }
 
@@ -188,7 +188,7 @@ fn output_fsevents(
         serialize_records_to_stream(entries).map_err(|err| FsEventsError::serialize(path, err))?;
 
     manager
-        .write_artifact("fseventsd", options, &mut records)
+        .write_artifact("fsevents", options, &mut records)
         .map_err(|err| FsEventsError::output(path, err))?;
 
     Ok(())
