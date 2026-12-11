@@ -6,7 +6,7 @@ use crate::{
     },
     utils::compression::decompress::decompress_gzip_data,
 };
-use tracing::debug;
+use tracing::{debug, error};
 
 /// Decompress and parse `FsEvents` data
 pub(super) fn parse_fsevents_bytes(
@@ -28,7 +28,9 @@ fn parse_fsevents_data(data: &[u8], path: &str) -> FsEventsResult<Vec<RawFsEvent
         let (remaining, header) = parse_header(input, path)?;
         let payload_size = header.payload_size() as usize;
 
-        if remaining.len() < payload_size {
+        let remaining_bytes = remaining.len();
+        if remaining_bytes < payload_size {
+            error!("Payload size ({payload_size}) larger than remaining bytes ({remaining_bytes})");
             break;
         }
 
