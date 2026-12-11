@@ -186,8 +186,8 @@ pub struct FsEvents {
 }
 
 /// FsEvents Flags
-#[derive(Debug, Serialize, Deserialize)]
-pub enum FsEventsFlags {
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy)]
+pub enum FsEventsFlag {
     Created,
     Removed,
     InodeMetadataModified,
@@ -200,6 +200,7 @@ pub enum FsEventsFlags {
     ExtendedAttributeModified,
     ExtendedAttributeRemoved,
     DocumentCreated,
+    DocumentRevision,
     UnmountPending,
     ItemCloned,
     NotificationClone,
