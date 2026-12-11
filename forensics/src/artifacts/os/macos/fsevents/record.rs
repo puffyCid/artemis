@@ -1,5 +1,5 @@
 use crate::{
-    artifacts::os::macos::fsevents2::{
+    artifacts::os::macos::fsevents::{
         error::{FsEventsError, FsEventsResult},
         flags::decode_flags,
         version::FsEventsVersion,
@@ -80,7 +80,7 @@ pub(super) fn parse_record<'a>(
 #[cfg(test)]
 mod tests {
     use super::{normalize_root_path, parse_record};
-    use crate::artifacts::os::macos::fsevents2::{
+    use crate::artifacts::os::macos::fsevents::{
         error::FsEventsError, header::parse_header, version::FsEventsVersion,
     };
     use common::macos::FsEventsFlag;

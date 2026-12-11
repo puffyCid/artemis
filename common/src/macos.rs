@@ -171,7 +171,7 @@ pub enum VolumeFlags {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct FsEvents {
     /**Flags associated with `FsEvent` record */
-    pub flags: Vec<String>,
+    pub flags: Vec<FsEventsFlag>,
     /**Full path for `FsEvent` record */
     pub path: String,
     /**Node ID for the `FsEvent` record */

@@ -1,30 +1,35 @@
 /**
- * macOS `FsEvent` data track changes to files on a system (similar to `UsnJrnl`)  
+ * macOS `FsEvent` data track changes to files on a system (similar to `UsnJrnl`)
  * Resides at `/System/Volumes/Data/.fseventsd/` or `/.fseventsd` on older systems
  *
- * References:  
- *   `https://github.com/libyal/dtformats/blob/main/documentation/MacOS%20File%20System%20Events%20Disk%20Log%20Stream%20format.asciidoc`  
+ * References:
+ *   `https://github.com/libyal/dtformats/blob/main/documentation/MacOS%20File%20System%20Events%20Disk%20Log%20Stream%20format.asciidoc`
  *   `http://www.osdfcon.org/presentations/2017/Ibrahim-Understanding-MacOS-File-Ststem-Events-with-FSEvents-Parser.pdf`
  *
- * Other Parsers:  
+ * Other Parsers:
  *   `https://github.com/Velocidex/velociraptor`
  */
-use super::error::FsEventsError;
 use crate::{
-    accessor::access::Accessor,
-    artifacts::os::macos::fsevents::fsevent::extract_fsevents,
+    accessor::{
+        access::Accessor,
+        entry::handle::{FileHandle, Timestamp},
+    },
+    artifacts::os::macos::fsevents::{
+        error::{FsEventsError, FsEventsResult},
+        file::parse_fsevents_bytes,
+        record::RawFsEvent,
+    },
     output::{manager::OutputManager, record::serialize_records_to_stream},
     structs::artifacts::os::macos::FseventsOptions,
 };
-use common::files::EntryKind;
-use common::macos::FsEvents;
-use tracing::{error, warn};
+use common::{files::EntryKind, macos::FsEvents};
+use tracing::warn;
 
-/// Parse `FsEvent` files. Check for `/System/Volumes/Data/.fseventsd/` and `/.fseventsd` paths
-pub(crate) fn grab_fseventsd(
+/// Grab and parse all `FsEvents` files
+pub(crate) fn grab_fsevents(
     options: &FseventsOptions,
     manager: &mut OutputManager,
-) -> Result<(), FsEventsError> {
+) -> FsEventsResult<()> {
     let paths = if let Some(alt_path) = &options.alt_file {
         vec![alt_path.as_str()]
     } else {
@@ -32,42 +37,29 @@ pub(crate) fn grab_fseventsd(
     };
 
     let mut accessor = Accessor::with_defaults();
-    for path in paths {
-        let files = match accessor.globfs(path) {
+    for pattern in paths {
+        let files = match accessor.globfs(pattern) {
             Ok(result) => result,
             Err(err) => {
-                warn!("Could not glob '{path}: {err:?}");
+                warn!("Could not glob FsEvents path '{pattern}': {err:?}");
                 continue;
             }
         };
 
-        for file in files {
-            if file.meta.kind != EntryKind::File || file.meta.filename == "fseventsd-uuid" {
+        for entry in files {
+            if entry.meta.kind != EntryKind::File || entry.meta.filename == "fsevents-uuid" {
                 continue;
             }
 
-            let Some(file_handle) = file.handle.as_file() else {
+            let Some(handle) = entry.handle.as_file() else {
                 continue;
             };
 
-            let bytes = match accessor.read_file_handle(file_handle) {
-                Ok(result) => result,
-                Err(err) => {
-                    warn!("Could not read '{path}': {err:?}");
-                    continue;
-                }
-            };
-
-            let events = match extract_fsevents(bytes, file_handle) {
-                Ok(result) => result,
-                Err(err) => {
-                    warn!("Could not parse '{path}': {err:?}");
-                    continue;
-                }
-            };
-
-            if let Err(err) = output_fsevents(events, manager, options) {
-                warn!("Could not write fsevents output for '{path}': {err:?}");
+            if let Err(err) = parse_and_output(&mut accessor, handle, manager, options) {
+                warn!(
+                    "Could not process FSEvents file '{}': {err}",
+                    handle.display_path()
+                );
             }
         }
     }
@@ -75,77 +67,137 @@ pub(crate) fn grab_fseventsd(
     Ok(())
 }
 
-/// Parse a single `FsEvent` file
-pub(crate) fn grab_fsventsd_file(path: &str) -> Result<Vec<FsEvents>, FsEventsError> {
+/// Parse a single `FsEvent` file and return the records
+///
+/// Used for `BoaJS` runtime
+pub(crate) fn grab_fsevents_records(path: &str) -> FsEventsResult<Vec<FsEvents>> {
     let mut accessor = Accessor::with_defaults();
-    let paths = match accessor.globfs(path) {
-        Ok(result) => result,
-        Err(err) => {
-            error!("Could not get file '{path}': {err:?}");
-            return Err(FsEventsError::Files);
-        }
-    };
+    let matches = accessor
+        .globfs(path)
+        .map_err(|err| FsEventsError::io(path, err))?;
 
-    let Some(path) = paths.first() else {
-        error!("Empty FsEvents files");
+    let Some(entry) = matches.first() else {
+        warn!("No FsEvents files matched '{path}'");
         return Ok(Vec::new());
     };
 
-    let Some(handle) = path.handle.as_file() else {
-        error!("No FsEvents file");
+    let Some(handle) = entry.handle.as_file() else {
+        warn!("FsEvents match '{path}' was not a file");
         return Ok(Vec::new());
     };
 
-    let bytes = match accessor.read_file_handle(handle) {
-        Ok(result) => result,
-        Err(err) => {
-            error!("Could not read file '{}': {err:?}", handle.display_path());
-            return Err(FsEventsError::Files);
-        }
-    };
+    let (raw, evidence) = parse_fsevent(&mut accessor, handle)?;
 
-    let events = match extract_fsevents(bytes, handle) {
-        Ok(result) => result,
-        Err(err) => {
-            error!("Could not parse '{}': {err:?}", handle.display_path());
-            return Err(FsEventsError::Files);
-        }
-    };
-
-    Ok(events)
+    Ok(attach_evidence(raw, evidence))
 }
 
-/// Output `FsEvents` results
+/// Parse the `FsEvent` file and output the results
+fn parse_and_output(
+    accessor: &mut Accessor,
+    handle: &FileHandle,
+    manager: &mut OutputManager,
+    options: &FseventsOptions,
+) -> FsEventsResult<()> {
+    let path = handle.display_path();
+    let (raw, evidence) = parse_fsevent(accessor, handle)?;
+    let entries = attach_evidence(raw, evidence);
+
+    output_fsevents(entries, manager, options, &path)
+}
+
+/// Parse the `FsEvent` file and return parsed entries
+fn parse_fsevent(
+    accessor: &mut Accessor,
+    handle: &FileHandle,
+) -> FsEventsResult<(Vec<RawFsEvent>, EvidenceMeta)> {
+    let path = handle.display_path();
+
+    // FsEvent entries do not have any timestamps
+    // So we just stat the source and use those
+    // It can help a little bit
+    // For example it can provide possible time ranges based on the FsEvent flags
+    let times = match accessor.stat_handle(handle) {
+        Ok(stat) => stat.times,
+        Err(err) => {
+            warn!("Could not stat FsEvents file '{path}': {err:?}");
+            Timestamp::default()
+        }
+    };
+
+    let bytes = accessor
+        .read_file_handle(handle)
+        .map_err(|err| FsEventsError::io(&path, err))?;
+
+    let raw = parse_fsevents_bytes(bytes, &path)?;
+
+    Ok((
+        raw,
+        EvidenceMeta {
+            path,
+            created: times.created,
+            modified: times.modified,
+            changed: times.changed,
+            accessed: times.accessed,
+        },
+    ))
+}
+
+/// Metadata associated with the `FsEvent` file
+struct EvidenceMeta {
+    /// Path to the `FsEvent`
+    path: String,
+    /// When the `FsEvent` file was created
+    created: String,
+    /// When the `FsEvent` file was modified
+    modified: String,
+    /// When the `FsEvent` file was changed
+    changed: String,
+    /// When the `FsEvent` file was accessed
+    accessed: String,
+}
+
+/// Attach the evidence metadata to the `RawFsEvent` and return array of `FsEvents`
+fn attach_evidence(raw: Vec<RawFsEvent>, evidence: EvidenceMeta) -> Vec<FsEvents> {
+    raw.into_iter()
+        .map(|record| FsEvents {
+            flags: record.flags,
+            path: record.path,
+            node: record.node,
+            event_id: record.event_id,
+            evidence: evidence.path.clone(),
+            evidence_created: evidence.created.clone(),
+            evidence_modified: evidence.modified.clone(),
+            evidence_changed: evidence.changed.clone(),
+            evidence_accessed: evidence.accessed.clone(),
+        })
+        .collect()
+}
+
+/// Output `FsEvents` values
 fn output_fsevents(
     entries: Vec<FsEvents>,
     manager: &mut OutputManager,
     options: &FseventsOptions,
-) -> Result<(), FsEventsError> {
+    path: &str,
+) -> FsEventsResult<()> {
     if entries.is_empty() {
         return Ok(());
     }
-    let mut records = match serialize_records_to_stream(entries) {
-        Ok(results) => results,
-        Err(err) => {
-            error!("[fsevent] Failed to serialize fsevents entries: {err:?}");
-            return Err(FsEventsError::Serialize);
-        }
-    };
 
-    let artifact_name = "fseventsd";
-    if let Err(err) = manager.write_artifact(artifact_name, options, &mut records) {
-        error!("[fsevent] Could not output fsevents data: {err:?}");
-        return Err(FsEventsError::OutputData);
-    }
+    let mut records =
+        serialize_records_to_stream(entries).map_err(|err| FsEventsError::serialize(path, err))?;
+
+    manager
+        .write_artifact("fseventsd", options, &mut records)
+        .map_err(|err| FsEventsError::output(path, err))?;
 
     Ok(())
 }
 
 #[cfg(test)]
-#[cfg(target_os = "macos")]
 mod tests {
     use crate::{
-        artifacts::os::macos::fsevents::parser::{grab_fseventsd, grab_fsventsd_file},
+        artifacts::os::macos::fsevents::parser::{grab_fsevents, grab_fsevents_records},
         output::manager::OutputManager,
         structs::{
             artifacts::os::macos::FseventsOptions,
@@ -154,12 +206,12 @@ mod tests {
     };
     use std::path::PathBuf;
 
-    fn output_options(name: &str, directory: &str, compress: bool) -> OutputConfig {
+    fn output_options(name: &str, directory: &str) -> OutputConfig {
         OutputConfig {
             name: name.to_string(),
             directory: PathBuf::from(directory),
-            format: OutputFormat::Csv,
-            compress,
+            format: OutputFormat::Discard,
+            compress: false,
             endpoint_id: String::from("abcd"),
             destination: OutputDestination::Local,
             ..Default::default()
@@ -167,33 +219,37 @@ mod tests {
     }
 
     #[test]
-    fn test_grab_fseventsd() {
-        let output = output_options("fsevents_test", "./tmp", false);
-        let mut manage = OutputManager::new(output).unwrap();
-        grab_fseventsd(&FseventsOptions { alt_file: None }, &mut manage).unwrap();
+    fn test_grab_fsevents_records() {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/test_data/macos/fsevents/DLS2/0000000000027d79");
+
+        let results = grab_fsevents_records(path.to_str().unwrap()).unwrap();
+        assert_eq!(results.len(), 736);
+        assert!(!results[0].evidence.is_empty());
+        assert_ne!(results[0].evidence_modified, "1970-01-01T00:00:00.000Z");
     }
 
     #[test]
-    fn test_fseventsd() {
-        let mut test_location = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        test_location.push("tests/test_data/macos/fsevents/DLS2/");
-        let output = output_options("fsevents_test", "./tmp", false);
-        let mut manage = OutputManager::new(output).unwrap();
-        grab_fseventsd(
+    fn test_grab_fsevents_alt_dir() {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/test_data/macos/fsevents/DLS2/");
+
+        let output = output_options("fsevents_test", "./tmp");
+        let mut manager = OutputManager::new(output).unwrap();
+        grab_fsevents(
             &FseventsOptions {
-                alt_file: Some(test_location.display().to_string()),
+                alt_file: Some(path.display().to_string()),
             },
-            &mut manage,
+            &mut manager,
         )
         .unwrap();
     }
 
     #[test]
-    fn test_grab_fsventsd_file() {
-        let mut test_location = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        test_location.push("tests/test_data/macos/fsevents/DLS2/0000000000027d79");
-        let test_path = &test_location.display().to_string();
-        let results = grab_fsventsd_file(test_path).unwrap();
-        assert_eq!(results.len(), 736)
+    #[cfg(target_os = "macos")]
+    fn test_grab_fsevents() {
+        let output = output_options("fsevents_test", "./tmp");
+        let mut manage = OutputManager::new(output).unwrap();
+        grab_fsevents(&FseventsOptions { alt_file: None }, &mut manage).unwrap();
     }
 }

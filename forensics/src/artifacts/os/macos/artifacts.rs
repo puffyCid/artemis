@@ -1,7 +1,7 @@
 use super::{
     accounts::{groups::grab_groups, users::grab_users},
     error::MacArtifactError,
-    fsevents::parser::grab_fseventsd,
+    fsevents::parser::grab_fsevents,
     launchd::launchdaemon::grab_launchd,
     loginitems::parser::grab_loginitems,
     spotlight::parser::grab_spotlight,
@@ -101,8 +101,8 @@ pub(crate) fn fseventsd(
     manager: &mut OutputManager,
     options: &FseventsOptions,
 ) -> Result<(), MacArtifactError> {
-    if let Err(err) = grab_fseventsd(options, manager) {
-        warn!("Failed to parse fseventsd: {err:?}");
+    if let Err(err) = grab_fsevents(options, manager) {
+        warn!("Failed to parse fsevents: {err:?}");
         return Err(MacArtifactError::FsEventsd);
     }
 

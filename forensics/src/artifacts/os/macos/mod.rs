@@ -3,7 +3,6 @@ pub(crate) mod artifacts;
 pub(crate) mod bookmarks;
 pub(crate) mod error;
 pub(crate) mod fsevents;
-pub(super) mod fsevents2;
 pub(crate) mod launchd;
 pub(crate) mod loginitems;
 pub(crate) mod macho;

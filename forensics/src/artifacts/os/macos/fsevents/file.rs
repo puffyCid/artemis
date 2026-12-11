@@ -1,5 +1,5 @@
 use crate::{
-    artifacts::os::macos::fsevents2::{
+    artifacts::os::macos::fsevents::{
         error::{FsEventsError, FsEventsResult},
         header::parse_header,
         record::{RawFsEvent, parse_record},
@@ -46,7 +46,7 @@ fn parse_fsevents_data(data: &[u8], path: &str) -> FsEventsResult<Vec<RawFsEvent
         input = after;
     }
 
-    debug!("Parsed Fsvents ('{path}'). Got {} records", records.len());
+    debug!("Parsed FsEvents ('{path}'). Got {} records", records.len());
 
     Ok(records)
 }
@@ -54,7 +54,7 @@ fn parse_fsevents_data(data: &[u8], path: &str) -> FsEventsResult<Vec<RawFsEvent
 #[cfg(test)]
 mod tests {
     use super::{parse_fsevents_bytes, parse_fsevents_data};
-    use crate::artifacts::os::macos::fsevents2::error::FsEventsError;
+    use crate::artifacts::os::macos::fsevents::error::FsEventsError;
     use std::{fs, path::PathBuf};
 
     fn fixture(relative: &str) -> PathBuf {

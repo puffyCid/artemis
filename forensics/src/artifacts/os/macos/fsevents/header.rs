@@ -1,5 +1,5 @@
 use crate::{
-    artifacts::os::macos::fsevents2::{
+    artifacts::os::macos::fsevents::{
         error::{FsEventsError, FsEventsResult},
         version::FsEventsVersion,
     },
@@ -62,7 +62,7 @@ pub(super) fn parse_header<'a>(
 #[cfg(test)]
 mod tests {
     use super::parse_header;
-    use crate::artifacts::os::macos::fsevents2::{error::FsEventsError, version::FsEventsVersion};
+    use crate::artifacts::os::macos::fsevents::{error::FsEventsError, version::FsEventsVersion};
     use std::{fs, path::PathBuf};
 
     #[test]

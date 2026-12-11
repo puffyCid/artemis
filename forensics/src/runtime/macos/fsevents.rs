@@ -1,5 +1,5 @@
 use crate::{
-    artifacts::os::macos::fsevents::parser::grab_fsventsd_file, runtime::helper::string_arg,
+    artifacts::os::macos::fsevents::parser::grab_fsevents_records, runtime::helper::string_arg,
 };
 use boa_engine::{Context, JsError, JsResult, JsValue, js_string};
 
@@ -11,7 +11,7 @@ pub(crate) fn js_fsevents(
 ) -> JsResult<JsValue> {
     let path = string_arg(args, 0)?;
 
-    let fsevents = match grab_fsventsd_file(&path) {
+    let fsevents = match grab_fsevents_records(&path) {
         Ok(result) => result,
         Err(err) => {
             let issue = format!("Failed to get fsevents: {err:?}");
