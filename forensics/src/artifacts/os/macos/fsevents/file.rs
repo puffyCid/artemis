@@ -38,7 +38,13 @@ fn parse_fsevents_data(data: &[u8], path: &str) -> FsEventsResult<Vec<RawFsEvent
         let mut stream = stream;
 
         while !stream.is_empty() {
-            let (next, record) = parse_record(stream, header.version, path)?;
+            let (next, record) = match parse_record(stream, header.version, path) {
+                Ok(result) => result,
+                Err(err) => {
+                    error!("Failed to parse record for {path}: {err:?}");
+                    break;
+                }
+            };
             records.push(record);
             stream = next;
         }
