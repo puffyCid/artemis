@@ -147,7 +147,7 @@ mod tests {
     use super::FsEventsError;
 
     #[test]
-    fn display_includes_path_and_field() {
+    fn test_display_includes_path_and_field() {
         let err = FsEventsError::truncated("host:/tmp/fsevents", "stream_size");
         let msg = err.to_string();
         assert!(msg.contains("host:/tmp/fsevents"));
@@ -155,7 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn unknown_signature_is_hex() {
+    fn test_unknown_signature_is_hex() {
         let err = FsEventsError::unknown_signature("test", 0x444c5339);
         assert!(err.to_string().contains("0x444c5339"));
     }

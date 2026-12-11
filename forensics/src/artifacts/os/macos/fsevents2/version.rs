@@ -69,7 +69,7 @@ mod tests {
     }
 
     #[test]
-    fn layout_helpers() {
+    fn test_layout_helpers() {
         assert!(!FsEventsVersion::Dls1.has_node());
         assert!(FsEventsVersion::Dls2.has_node());
         assert!(FsEventsVersion::Dls3.has_node());
@@ -80,7 +80,7 @@ mod tests {
     }
 
     #[test]
-    fn signature_roundtrip() {
+    fn test_signature_roundtrip() {
         for version in [
             FsEventsVersion::Dls1,
             FsEventsVersion::Dls2,

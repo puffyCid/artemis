@@ -1,5 +1,6 @@
 use common::macos::FsEventsFlag;
 
+/// Identify flags associated with the `FsEvents` entry
 pub(super) fn decode_flags(bits: u32) -> Vec<FsEventsFlag> {
     let mut flags = Vec::with_capacity(bits.count_ones() as usize);
 
@@ -91,7 +92,7 @@ mod tests {
     use common::macos::FsEventsFlag;
 
     #[test]
-    fn decodes_created_removed_renamed() {
+    fn test_decodes_created_removed_renamed() {
         let flags = decode_flags(11);
         assert_eq!(
             flags,
@@ -104,13 +105,13 @@ mod tests {
     }
 
     #[test]
-    fn decodes_document_revision() {
+    fn test_decodes_document_revision() {
         let flags = decode_flags(0x1000);
         assert_eq!(flags, [FsEventsFlag::DocumentRevision]);
     }
 
     #[test]
-    fn empty_for_unknown_bits_only() {
+    fn test_empty_for_unknown_bits_only() {
         assert!(decode_flags(0x8000).is_empty());
         assert!(decode_flags(0x200000).is_empty());
     }
