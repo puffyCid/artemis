@@ -14,7 +14,7 @@ pub(crate) enum FsEventsError {
     Truncated {
         /// Path to `FsEvents` file
         path: String,
-        /// `FsEvents` value
+        /// `FsEvents` field name
         field: &'static str,
     },
     /// Bad header signature
