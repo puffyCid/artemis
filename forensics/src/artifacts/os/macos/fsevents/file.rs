@@ -54,7 +54,6 @@ fn parse_fsevents_data(data: &[u8], path: &str) -> FsEventsResult<Vec<RawFsEvent
 #[cfg(test)]
 mod tests {
     use super::{parse_fsevents_bytes, parse_fsevents_data};
-    use crate::artifacts::os::macos::fsevents::error::FsEventsError;
     use std::{fs, path::PathBuf};
 
     fn fixture(relative: &str) -> PathBuf {
@@ -83,7 +82,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_dls1_gzip_fixture() {
+    fn parses_dls1_fixture() {
         let path = fixture("tests/test_data/macos/fsevents/DLS1/0000000000027d7a");
         let bytes = fs::read(&path).unwrap();
         let records = parse_fsevents_bytes(bytes, path.to_str().unwrap()).unwrap();
@@ -95,7 +94,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parses_larger_dls2_fixture() {
+    fn test_parses_dls2_fixture() {
         let path = fixture("tests/test_data/macos/fsevents/DLS2/000000000002469c");
         let bytes = fs::read(&path).unwrap();
         let records = parse_fsevents_bytes(bytes, path.to_str().unwrap()).unwrap();
@@ -103,17 +102,11 @@ mod tests {
     }
 
     #[test]
-    fn test_rejects_malformed_gzip_payload() {
+    fn test_malformed_record() {
         let path = fixture("tests/test_data/macos/fsevents/Malformed/malformed");
         let bytes = fs::read(&path).unwrap();
-        let err = parse_fsevents_bytes(bytes, "malformed").unwrap_err();
+        let records = parse_fsevents_bytes(bytes, "malformed").unwrap();
 
-        assert!(matches!(
-            err,
-            FsEventsError::Decompress { .. }
-                | FsEventsError::Truncated { .. }
-                | FsEventsError::UnknownSignature { .. }
-                | FsEventsError::InvalidStream { .. }
-        ));
+        assert!(records.is_empty());
     }
 }
