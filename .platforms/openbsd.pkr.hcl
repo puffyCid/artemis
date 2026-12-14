@@ -114,13 +114,13 @@ locals {
     amd64 = {
       binary        = "qemu-system-x86_64"
       machine       = "pc"
-      cpu           = ""
+      cpu           = "host"
       use_uefi      = false
     }
     arm64 = {
       binary        = "qemu-system-aarch64"
       machine       = "virt"
-      cpu           = "cortex-a72"
+      cpu           = "host"
       use_uefi      = true
     }
   }
@@ -128,8 +128,6 @@ locals {
   qemu = local.qemu_by_arch[var.arch]
 
   install_templates = {
-    "7.8" = "${path.root}/http/openbsd/install.conf.pkrtpl"
-    "7.9" = "${path.root}/http/openbsd/install.conf.pkrtpl"
     "8.0" = "${path.root}/http/openbsd/install.conf.pkrtpl"
   }
 

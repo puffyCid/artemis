@@ -33,34 +33,34 @@ From `.platforms/`:
 
 ```bash
 packer init openbsd.pkr.hcl
-packer validate -var-file=openbsd-amd64.pkrvars.hcl openbsd.pkr.hcl
+packer validate -var-file=http/openbsd/openbsd-amd64.pkrvars.hcl openbsd.pkr.hcl
 
 # amd64 laptop (default is OpenBSD 8.0)
-packer build -var-file=openbsd-amd64.pkrvars.hcl openbsd.pkr.hcl
+packer build -var-file=http/openbsd/openbsd-amd64.pkrvars.hcl openbsd.pkr.hcl
 
 # If using an arm64 laptop
-packer build -var-file=openbsd-arm64.pkrvars.hcl openbsd.pkr.hcl
+packer build -var-file=http/openbsd/openbsd-arm64.pkrvars.hcl openbsd.pkr.hcl
 
 # Pick specific release
-packer build -var-file=openbsd-amd64.pkrvars.hcl -var openbsd_release=8.0 openbsd.pkr.hcl
+packer build -var-file=http/openbsd/openbsd-amd64.pkrvars.hcl -var openbsd_release=8.0 openbsd.pkr.hcl
 
 # Local ISO file
 packer build \
   -var-file=openbsd-amd64.pkrvars.hcl \
-  -var iso_path=/path/to/install78.iso \
+  -var iso_path=/path/to/install80.iso \
   -var iso_checksum=sha256:YOUR_SHA256 \
   openbsd.pkr.hcl
 
 # Debug autoinstall template
-packer build -var-file=openbsd-amd64.pkrvars.hcl -var headless=false openbsd.pkr.hcl
+packer build -var-file=http/openbsd/openbsd-amd64.pkrvars.hcl -var headless=false openbsd.pkr.hcl
 
 # Skip .box packaging while testing packer file
-packer build -var-file=openbsd-amd64.pkrvars.hcl -var create_vagrant_box=false openbsd.pkr.hcl
+packer build -var-file=http/openbsd/openbsd-amd64.pkrvars.hcl -var create_vagrant_box=false openbsd.pkr.hcl
 ```
 
 ## Compile Artemis
 
-1. vagrant box add --name artemis-openbsd ./boxes/openbsd-78.box
+1. vagrant box add --name artemis-openbsd ./boxes/openbsd-80.box
 2. vagrant up openbsd
 3. vagrant ssh openbsd
 4. just cli or just slim
