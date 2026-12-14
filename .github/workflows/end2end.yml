@@ -49,10 +49,9 @@ jobs:
           save-if: false
       - name: Fmt Check
         run: cargo fmt -- --check
-      - name: Install just runner
-        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: just
+
+      - name: Install just
+        run: cargo install just --version 1.59.0 --locked
 
       - name: Windows Environment
         if: matrix.info.os == 'windows-latest'

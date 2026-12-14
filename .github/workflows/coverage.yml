@@ -50,10 +50,8 @@ jobs:
         with: 
           tool: cargo-llvm-cov
 
-      - name: Install just runner
-        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: just
+      - name: Install just
+        run: cargo install just --version 1.59.0 --locked
 
       - name: Enable Rust cache
         uses: Swatinem/rust-cache@f13886b937689c021905a6b90929199931d60db1 #v2.8.1

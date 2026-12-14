@@ -27,10 +27,8 @@ jobs:
           persist-credentials: false
       - name: Update Rust toolchain
         run: rustup upgrade
-      - name: Install just runner
-        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: just
+      - name: Install just
+        run: cargo install just --version 1.59.0 --locked
       - name: Setup Bencher
         uses: bencherdev/bencher@c1af422ce465c0caec8070ec00e1966ba24c0ef1 # v0.6.19
       - name: Compile Artemis
