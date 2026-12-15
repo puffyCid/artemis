@@ -11,6 +11,10 @@ packer {
   }
 }
 
+# OpenBSD typically does not have compatibility between releases
+# A binary compiled on version 8.0 will not work on 8.1, 9.0, etc
+# https://github.com/rust-lang/rustup/issues/2168
+# https://github.com/golang/go/issues/15227#issuecomment-218500051
 variable "openbsd_release" {
   type        = string
   default     = "8.0"
