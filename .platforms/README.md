@@ -6,7 +6,7 @@ Requires a Linux host with QEMU/KVM and [libvirt](https://en.wikipedia.org/wiki/
 
 ## OpenBSD
 
-Supports selecting **release** and **arch** at build time. Recommend to use native CPU host, other QEMU emulation is required and will be slow
+Supports selecting **release** and **arch** at build time. Recommend to select native CPU host, otherwise QEMU emulation is used and it will be slow.
 
 - amd64 laptop → `arch=amd64` + `accelerator=kvm`
 - arm64 laptop → `arch=arm64` + `accelerator=kvm`

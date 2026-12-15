@@ -161,10 +161,9 @@ source "qemu" "netbsd" {
   vm_name          = "box.img"
 
   firmware = local.qemu.use_uefi ? var.aarch64_firmware : ""
-http_content = {
+  http_content = {
     "/vagrant.pub"   = file("${path.root}/http/netbsd/vagrant.pub")
     "/bootstrap.sh" = file("${path.root}/http/netbsd/bootstrap.sh")
-    })
   }
   boot_wait = var.arch == "aarch64" ? "60s" : "40s"
 
@@ -230,9 +229,7 @@ build {
   provisioner "shell" {
     execute_command = "sudo -n -E env {{ .Vars }} sh -c '{{ .Path }}'"
     inline = [
-      "mozilla-rootcerts install || true",
       "export PKG_PATH='${local.pkg_path}'",
-      "pkg_add pkgin || true",
       "pkgin -y update",
       "pkgin -y install ${var.packages}",
 
@@ -240,7 +237,12 @@ build {
       "echo 'vagrant ALL=(ALL) NOPASSWD: ALL' > /usr/pkg/etc/sudoers.d/vagrant",
       "chmod 0440 /usr/pkg/etc/sudoers.d/vagrant",
 
-      "if [ \"$(uname -m)\" = amd64 ] || [ \"$(uname -m)\" = x86_64 ]; then su - vagrant -c 'curl --proto \"=https\" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable'; su - vagrant -c '. \"$$HOME/.cargo/env\" && cargo install just'; grep -q .cargo/bin /home/vagrant/.profile || echo 'export PATH=\"$$HOME/.cargo/bin:$$PATH\"' >> /home/vagrant/.profile; chown vagrant:vagrant /home/vagrant/.profile; else pkgin -y install rust; fi",
+      "if [ \"$(uname -m)\" = amd64 ] || [ \"$(uname -m)\" = x86_64 ]; then",
+      "  su - vagrant -c 'curl --proto \"=https\" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable'",
+      "  su - vagrant -c '\"$HOME\"/.cargo/bin/cargo install just'",
+      "  grep -q .cargo/bin /home/vagrant/.profile || echo 'export PATH=\"$HOME/.cargo/bin:$PATH\"' >> /home/vagrant/.profile",
+      "  chown vagrant:users /home/vagrant/.profile",
+      "fi",
     ]
   }
 
