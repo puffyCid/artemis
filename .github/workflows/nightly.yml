@@ -35,14 +35,15 @@ jobs:
     steps:
       - name: Update Rust toolchain
         run: rustup upgrade
-      - name: Setup Auditable
-        run: cargo install cargo-auditable
-      - name: Install just
-        run: cargo install just --version 1.59.0 --locked
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+
+      - name: Setup Auditable
+        run: cargo install cargo-auditable
+      - name: Install just
+        run: cargo install just --version 1.59.0 --locked
 
       - name: Add macOS Intel target
         if: matrix.info.os == 'macos-latest'
