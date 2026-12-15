@@ -55,7 +55,7 @@ variable "memory" {
 
 variable "disk_size" {
   type    = string
-  default = "20G"
+  default = "80G"
 }
 
 variable "mirror" {
@@ -75,7 +75,7 @@ variable "iso_checksum" {
 
 variable "packages" {
   type        = string
-  default     = "git rsync sudo mozilla-rootcerts-openssl curl"
+  default     = "rsync sudo mozilla-rootcerts-openssl curl"
 }
 
 variable "create_vagrant_box" {
@@ -162,7 +162,6 @@ source "qemu" "netbsd" {
 
   firmware = local.qemu.use_uefi ? var.aarch64_firmware : ""
   http_content = {
-    "/vagrant.pub"   = file("${path.root}/http/netbsd/vagrant.pub")
     "/bootstrap.sh" = file("${path.root}/http/netbsd/bootstrap.sh")
   }
   boot_wait = var.arch == "aarch64" ? "60s" : "40s"
@@ -210,14 +209,14 @@ source "qemu" "netbsd" {
     ["e<enter><wait5>", "Utility menu"],
     ["a<enter><wait5>", "Run /bin/sh"],
     ["ftp -o /tmp/bootstrap.sh http://{{ .HTTPIP }}:{{ .HTTPPort }}/bootstrap.sh<enter><wait5>", "Fetch bootstrap"],
-    ["PACKER_HTTP={{ .HTTPIP }}:{{ .HTTPPort }} PKG_PATH='${local.pkg_path}' sh /tmp/bootstrap.sh<enter><wait90>", "Run bootstrap on installed root"],
+    ["PKG_PATH='${local.pkg_path}' sh /tmp/bootstrap.sh<enter><wait90>", "Run bootstrap on installed root"],
     ["exit<enter><wait5>", "Leave shell"],
     ["x<enter><wait5>", "Exit utility menu"],
     ["d<enter><wait30>", "Reboot"],
   ]
 
   ssh_username         = "vagrant"
-  ssh_private_key_file = "${path.root}/http/netbsd/vagrant"
+  ssh_password         = var.vagrant_password
   ssh_timeout          = "45m"
   shutdown_command     = "sudo -n /sbin/shutdown -p now"
 
