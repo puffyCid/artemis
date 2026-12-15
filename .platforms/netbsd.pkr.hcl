@@ -140,20 +140,6 @@ locals {
 
   box_name   = "netbsd-${local.ver_compact}-${var.arch}"
   output_dir = "output-netbsd-${local.ver_compact}-${var.arch}"
-
-  ssh_bootstrap = <<-EOT
-    mkdir -p /home/vagrant/.ssh
-    chmod 700 /home/vagrant/.ssh
-    ftp -o /home/vagrant/.ssh/authorized_keys http://{{ .HTTPIP }}:{{ .HTTPPort }}/vagrant.pub
-    chmod 600 /home/vagrant/.ssh/authorized_keys
-    chown -R vagrant:vagrant /home/vagrant /home/vagrant/.ssh
-    printf '%s\n' \
-      'PubkeyAuthentication yes' \
-      'PasswordAuthentication yes' \
-      'KbdInteractiveAuthentication no' \
-      'ChallengeResponseAuthentication no' \
-      'UsePAM no' >> /etc/ssh/sshd_config
-  EOT
 }
 
 source "qemu" "netbsd" {
@@ -175,8 +161,10 @@ source "qemu" "netbsd" {
   vm_name          = "box.img"
 
   firmware = local.qemu.use_uefi ? var.aarch64_firmware : ""
-  http_content = {
-    "/vagrant.pub" = file("${path.root}/http/netbsd/vagrant.pub")
+http_content = {
+    "/vagrant.pub"   = file("${path.root}/http/netbsd/vagrant.pub")
+    "/bootstrap.sh" = file("${path.root}/http/netbsd/bootstrap.sh")
+    })
   }
   boot_wait = var.arch == "aarch64" ? "60s" : "40s"
 
@@ -222,7 +210,8 @@ source "qemu" "netbsd" {
     # Bootstrap SSH
     ["e<enter><wait5>", "Utility menu"],
     ["a<enter><wait5>", "Run /bin/sh"],
-    ["${replace(local.ssh_bootstrap, "\n", "; ")}<enter><wait5>", "sshd + vagrant authorized_keys"],
+    ["ftp -o /tmp/bootstrap.sh http://{{ .HTTPIP }}:{{ .HTTPPort }}/bootstrap.sh<enter><wait5>", "Fetch bootstrap"],
+    ["PACKER_HTTP={{ .HTTPIP }}:{{ .HTTPPort }} PKG_PATH='${local.pkg_path}' sh /tmp/bootstrap.sh<enter><wait90>", "Run bootstrap on installed root"],
     ["exit<enter><wait5>", "Leave shell"],
     ["x<enter><wait5>", "Exit utility menu"],
     ["d<enter><wait30>", "Reboot"],
@@ -239,18 +228,8 @@ build {
   sources = ["source.qemu.netbsd"]
 
   provisioner "shell" {
-    execute_command = "chmod +x {{ .Path }}; env {{ .Vars }} {{ .Path }}"
+    execute_command = "sudo -n -E env {{ .Vars }} sh -c '{{ .Path }}'"
     inline = [
-      # vagrant user (skip creation if sysinst already added it)
-      "id vagrant >/dev/null 2>&1 || useradd -m -G wheel -s /bin/sh vagrant",
-      "echo '${var.vagrant_password}\n${var.vagrant_password}' | passwd vagrant",
-
-      "mkdir -p /home/vagrant/.ssh",
-      "chmod 0700 /home/vagrant/.ssh",
-      "ftp -o /home/vagrant/.ssh/authorized_keys https://raw.githubusercontent.com/hashicorp/vagrant/v2.4.3/keys/vagrant.pub",
-      "chmod 0600 /home/vagrant/.ssh/authorized_keys",
-      "chown -R vagrant:vagrant /home/vagrant/.ssh",
-
       "mozilla-rootcerts install || true",
       "export PKG_PATH='${local.pkg_path}'",
       "pkg_add pkgin || true",
@@ -261,11 +240,7 @@ build {
       "echo 'vagrant ALL=(ALL) NOPASSWD: ALL' > /usr/pkg/etc/sudoers.d/vagrant",
       "chmod 0440 /usr/pkg/etc/sudoers.d/vagrant",
 
-      # rustup and just amd64 NetBSD
-      "su - vagrant -c 'curl --proto \"=https\" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable'",
-      "su - vagrant -c '. \"$$HOME/.cargo/env\" && cargo install just'",
-      "grep -q .cargo/bin /home/vagrant/.profile || echo 'export PATH=\"$$HOME/.cargo/bin:$$PATH\"' >> /home/vagrant/.profile",
-      "chown vagrant:vagrant /home/vagrant/.profile",
+      "if [ \"$(uname -m)\" = amd64 ] || [ \"$(uname -m)\" = x86_64 ]; then su - vagrant -c 'curl --proto \"=https\" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable'; su - vagrant -c '. \"$$HOME/.cargo/env\" && cargo install just'; grep -q .cargo/bin /home/vagrant/.profile || echo 'export PATH=\"$$HOME/.cargo/bin:$$PATH\"' >> /home/vagrant/.profile; chown vagrant:vagrant /home/vagrant/.profile; else pkgin -y install rust; fi",
     ]
   }
 
