@@ -1,4 +1,3 @@
-# Full credit to Gemini (google.com/ai)
 packer {
   required_plugins {
     qemu = {
@@ -12,9 +11,30 @@ packer {
   }
 }
 
-variable "openbsd_version" {
-  type    = string
-  default = "78"
+# OpenBSD typically does not have compatibility between releases
+# A binary compiled on version 8.0 will not work on 8.1, 9.0, etc
+# https://github.com/rust-lang/rustup/issues/2168
+# https://github.com/golang/go/issues/15227#issuecomment-218500051
+variable "openbsd_release" {
+  type        = string
+  default     = "8.0"
+  description = "OpenBSD release (e.g. 8.0)"
+
+  validation {
+    condition     = contains(["8.0"], var.openbsd_release)
+    error_message = "Supported openbsd_release values: 8.0."
+  }
+}
+
+variable "arch" {
+  type        = string
+  default     = "amd64"
+  description = "OpenBSD architecture: amd64 or arm64"
+
+  validation {
+    condition     = contains(["amd64", "arm64"], var.arch)
+    error_message = "Supported arch values: amd64, arm64."
+  }
 }
 
 variable "headless" {
@@ -22,95 +42,178 @@ variable "headless" {
   default = true
 }
 
+variable "accelerator" {
+  type        = string
+  default     = "kvm"
+  description = "QEMU VM accelerator"
+}
+
+variable "cpus" {
+  type    = number
+  default = 2
+}
+
+variable "memory" {
+  type    = number
+  default = 8192
+}
+
+variable "disk_size" {
+  type    = string
+  default = "80G"
+}
+
+variable "mirror" {
+  type    = string
+  default = "cdn.openbsd.org"
+}
+
+variable "iso_path" {
+  type        = string
+  default     = ""
+  description = "Optional local ISO absolute path"
+}
+
+variable "iso_checksum" {
+  type        = string
+  default     = ""
+  description = "Required when iso_path is set (e.g. sha256:...)"
+}
+
+variable "packages" {
+  type        = string
+  default     = "rust just cmake rsync-- git"
+  description = "Space-separated pkg_add list"
+}
+
+variable "create_vagrant_box" {
+  type        = bool
+  default     = true
+  description = "If false, keep qcow2 only (faster template iteration)"
+}
+
+variable "aarch64_firmware" {
+  type        = string
+  default     = "/usr/share/AAVMF/AAVMF_CODE.fd"
+  description = "UEFI CODE firmware for qemu-system-aarch64 (arm64 laptop)"
+}
+
+variable "aarch64_firmware_vars" {
+  type        = string
+  default     = "/usr/share/AAVMF/AAVMF_VARS.fd"
+  description = "UEFI VARS template for qemu-system-aarch64 (arm64 laptop)"
+}
+
+locals {
+  ver_compact = replace(var.openbsd_release, ".", "")
+  iso_name    = "install${local.ver_compact}.iso"
+
+  cdn_iso_url  = "https://${var.mirror}/pub/OpenBSD/${var.openbsd_release}/${var.arch}/${local.iso_name}"
+  cdn_checksum = "file:https://${var.mirror}/pub/OpenBSD/${var.openbsd_release}/${var.arch}/SHA256"
+
+  iso_url      = var.iso_path != "" ? "file://${var.iso_path}" : local.cdn_iso_url
+  iso_checksum = var.iso_path != "" ? var.iso_checksum : local.cdn_checksum
+
+  qemu_by_arch = {
+    amd64 = {
+      binary        = "qemu-system-x86_64"
+      machine       = "pc"
+      use_uefi      = false
+    }
+    arm64 = {
+      binary        = "qemu-system-aarch64"
+      machine       = "virt"
+      use_uefi      = true
+    }
+  }
+
+  qemu = local.qemu_by_arch[var.arch]
+
+  install_templates = {
+    "8.0" = "${path.root}/http/openbsd/install.conf.pkrtpl"
+  }
+
+ install_conf = templatefile(local.install_templates[var.openbsd_release], {
+    hostname      = "openbsd"
+    release       = var.openbsd_release
+    arch          = var.arch
+    mirror        = var.mirror
+    netif         = "vio0"
+    root_password = "vagrant"
+    user_name     = "vagrant"
+    user_password = "vagrant"
+    timezone      = "UTC"
+    disk          = "sd0"
+  })
+
+  box_name   = "openbsd-${local.ver_compact}-${var.arch}"
+  output_dir = "output-openbsd-${local.ver_compact}-${var.arch}"
+}
+
 source "qemu" "openbsd" {
-  # OpenBSD 7.8 ISO Target
-  # iso_url = "file:///home/<user>/Downloads/install78.iso"
-  iso_url      = "https://cdn.openbsd.org/pub/OpenBSD/7.8/amd64/install78.iso"
-  iso_checksum = "file:https://cdn.openbsd.org/pub/OpenBSD/7.8/amd64/SHA256"
+  iso_url      = local.iso_url
+  iso_checksum = local.iso_checksum
 
-  headless = var.headless
+  qemu_binary  = local.qemu.binary
+  machine_type = local.qemu.machine
 
-  # VM Hardware mapping
-  accelerator      = "kvm" # Toggle to "tcg" if running in a non-KVM environment
-  cpus             = 2
-  memory           = 2048
-  disk_size        = "20G"
+  headless         = var.headless
+  accelerator      = var.accelerator
+  cpus             = var.cpus
+  memory           = var.memory
+  disk_size        = var.disk_size
   disk_interface   = "virtio"
   net_device       = "virtio-net"
   format           = "qcow2"
-  output_directory = "output-openbsd"
-  vm_name          = "box.img" # Required by Vagrant-libvirt
+  output_directory = local.output_dir
+  vm_name          = "box.img"
 
-  # Automated Installation Keystrokes for OpenBSD 7.8 Console
-  boot_wait = "20s"
+  # arm64 needs UEFI
+  firmware = local.qemu.use_uefi ? var.aarch64_firmware : ""
+
+  http_content = {
+    "/install.conf" = local.install_conf
+  }
+
+  boot_wait = var.arch == "arm64" ? "60s" : "30s"
   boot_command = [
-    "i<enter>",               # Enter the standard install routine
-    "us<enter>",              # Target keyboard layout
-    "openbsd<enter>",         # Hostname
-    "<enter>",                # Default network interface (vio0)
-    "<enter>",                # Use autoconf 
-    "<enter>",                # Accept default IP/IPv6
-    "<enter>",                # Finish network setup
-    "vagrant<enter>",         # Root password
-    "vagrant<enter>",         # Confirm root password
-    "y<enter>",               # Start sshd by default
-    "n<enter>",               # Decline running the X Window system
-    "n<enter>",               # Change default console to com0
-    "vagrant<enter>",         # Setup primary user 'vagrant'
-    "vagrant<enter>",         # Full name
-    "vagrant<enter>",         # User password
-    "vagrant<enter>",         # Confirm user password
-    "y<enter>",               # Prohibit root SSH login (or 'n' if you want it)
-    "<enter>",                # Default timezone
-    "<enter>",                # Default disk
-    "n<enter>",               # Encrypt the disk
-    "w<enter>",               # Use the whole disk
-    "<enter>",                # auto layout
-    "http<enter>",            # Install from CD-ROM
-    "<enter>",                # No proxy
-    "cdn.openbsd.org<enter>", # Default mirror
-    "<enter>",                # Default directory
-    "done<enter>",            # Finished with OS file sets
-    "y<enter>",               # Install without verification (normal for CD ISOs)
-    "<enter>",                # Continue
-    "y<enter>",               # Set correct time
-    "<enter>",                # Reboot machine after layout completion
+    "S<enter><wait>",
+    "ifconfig vio0 inet autoconf<enter><wait5>",
+    "ftp -Vo install.conf http://{{ .HTTPIP }}:{{ .HTTPPort }}/install.conf<enter><wait>",
+    "install -af install.conf && reboot<enter>",
   ]
 
-  # SSH specifications for Packer to hand-off commands
   ssh_username     = "vagrant"
   ssh_password     = "vagrant"
-  ssh_timeout      = "30m"
+  ssh_timeout      = "45m"
   shutdown_command = "echo 'vagrant' | su - root -c 'halt -p'"
 }
 
 build {
   sources = ["source.qemu.openbsd"]
 
-  # Provisioning step to handle Vagrant mapping and your requested packages
   provisioner "shell" {
     execute_command = "echo 'vagrant' | su - root -c 'sh -c \"{{.Vars}} {{.Path}}\"'"
     inline = [
-      # Setup doas for passwordless execution (Vagrant requirement)
       "echo 'permit nopass vagrant as root' > /etc/doas.conf",
 
-      # Inject the insecure Vagrant SSH key for initial connections
       "mkdir -p /home/vagrant/.ssh",
       "chmod 0700 /home/vagrant/.ssh",
-      "ftp -o /home/vagrant/.ssh/authorized_keys https://raw.githubusercontent.com/hashicorp/vagrant/master/keys/vagrant.pub",
+      "ftp -Vo /home/vagrant/.ssh/authorized_keys https://raw.githubusercontent.com/hashicorp/vagrant/v2.4.3/keys/vagrant.pub",
       "chmod 0600 /home/vagrant/.ssh/authorized_keys",
       "chown -R vagrant:vagrant /home/vagrant/.ssh",
 
-      # Install Rust, Just, Rsync, Git, and CMake via OpenBSD package management
-      "echo 'Installing requested development packages...'",
-      "pkg_add -I rust just cmake rsync-- git"
+      "pkg_add -I ${var.packages}",
     ]
   }
 
-  # Compile everything directly into a .box tarball mapped for libvirt
-  post-processor "vagrant" {
-    keep_input_artifact = false
-    output              = "./boxes/openbsd-${var.openbsd_version}.box"
-    provider_override   = "libvirt"
+  dynamic "post-processor" {
+    for_each = var.create_vagrant_box ? [1] : []
+    labels   = ["vagrant"]
+    content {
+      keep_input_artifact = false
+      output              = "./boxes/${local.box_name}.box"
+      provider_override   = "libvirt"
+    }
   }
 }

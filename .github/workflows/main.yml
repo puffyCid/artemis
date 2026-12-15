@@ -46,10 +46,9 @@ jobs:
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           cache-on-failure: true
-      - name: Install just runner
-        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: just
+
+      - name: Install just
+        run: cargo install just --version 1.59.0 --locked
 
       - name: Fmt Check
         run: cargo fmt -- --check

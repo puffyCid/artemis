@@ -18,7 +18,7 @@ jobs:
       matrix:
         info:
           - os: "ubuntu-latest"
-        target: ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-musl","x86_64-unknown-freebsd"]
+        target: ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "x86_64-unknown-freebsd", "aarch64-unknown-freebsd"]
     runs-on: ${{ matrix.info.os }}
     permissions:
       contents: write # Used to publish releases
@@ -31,9 +31,8 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: just
+      - name: Install just
+        run: cargo install just --version 1.59.0 --locked
 
       - name: Build Artemis
         shell: bash

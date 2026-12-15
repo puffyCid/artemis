@@ -76,8 +76,24 @@ Vagrant.configure("2") do |config|
       rsync__exclude: ["target/", ".platforms/", "Vagrantfile"]
     openbsd.vm.box = "artemis-openbsd"
     openbsd.vm.provider :libvirt do |obsd_libvirt|
-      # FORCE VGA output to match your Packer build's default OS layout
       obsd_libvirt.graphics_type = 'vnc' 
+    end
+  end
+
+  config.vm.define "netbsd" do |netbsd|
+    netbsd.ssh.shell = "sh -l"
+    netbsd.ssh.sudo_command = "sudo -n %c"
+
+    netbsd.vm.synced_folder ".", "/home/vagrant/artemis",
+      type: "rsync",
+      owner: "vagrant",
+      group: "users",
+      rsync__rsync_path: "sudo rsync",
+      rsync__exclude: ["target/", ".platforms/", "Vagrantfile", ".vagrant/"]
+
+    netbsd.vm.box = "artemis-netbsd"
+    netbsd.vm.provider :libvirt do |lv|
+      lv.graphics_type = "vnc"
     end
   end
 
