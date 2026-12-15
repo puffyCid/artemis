@@ -114,13 +114,11 @@ locals {
     amd64 = {
       binary        = "qemu-system-x86_64"
       machine       = "pc"
-      cpu           = "host"
       use_uefi      = false
     }
     arm64 = {
       binary        = "qemu-system-aarch64"
       machine       = "virt"
-      cpu           = "host"
       use_uefi      = true
     }
   }
