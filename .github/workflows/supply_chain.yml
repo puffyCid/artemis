@@ -5,6 +5,7 @@ on:
     paths:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
+      - "**/deny.toml"
   schedule:
     - cron: "0 0 * * *"
 
@@ -32,7 +33,7 @@ jobs:
           ignore: "RUSTSEC-2023-0071,RUSTSEC-2026-0006,RUSTSEC-2026-0258"
     deny:
      name: Cargo deny
-     runs-on: ubuntu-22.04
+     runs-on: ubuntu-latest
      permissions: 
       contents: read
      steps:
