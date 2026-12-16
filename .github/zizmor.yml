@@ -3,7 +3,6 @@ rules:
     ignore:
       - pullrequest.yml
       - cross.yml
-      - cross-release.yml
       - main.yml
       - nightly.yml
       - coverage.yml
