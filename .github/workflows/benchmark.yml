@@ -31,7 +31,7 @@ jobs:
       - name: Update Rust toolchain
         run: rustup upgrade
       - name: Install just
-        run: cargo install just --version 1.59.0 --locked
+        run: cargo install just --version 1.59.0 --locked --force
       - name: Install Gungraun
         uses: gungraun/setup-gungraun@62591572561bb2f4ed2ae300b8a8bea99ea8ddaf # v1.1.3
       - name: Setup Bencher

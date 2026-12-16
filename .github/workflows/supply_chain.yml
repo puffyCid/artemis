@@ -1,9 +1,11 @@
-name: Security audit
+name: Supply Chain
+
 on:
   pull_request:
     paths:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
+      - "**/deny.toml"
   schedule:
     - cron: "0 0 * * *"
 
@@ -14,22 +16,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  security_audit:
-    name: Cargo Audit
-    strategy:
-      fail-fast: false
-      matrix:
-        info:
-          - {
-              os: "ubuntu-latest",
-              target: "x86_64-unknown-linux-gnu",
-              cross: false,
-            }
-    runs-on: ${{ matrix.info.os }}
-    permissions: 
+    audit:
+     name: Cargo Audit
+     runs-on: ubuntu-latest
+     permissions: 
       issues: write # Open issue if impacted by a new cargo audit result
       contents: read
-    steps:
+     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
@@ -38,4 +31,14 @@ jobs:
         with:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ignore: "RUSTSEC-2023-0071,RUSTSEC-2026-0006,RUSTSEC-2026-0258"
+    deny:
+     name: Cargo deny
+     runs-on: ubuntu-latest
+     permissions: 
+      contents: read
+     steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@76cd80eb775d7bbbd2d80292136d74d39e1b4918 # v2.0.14
 

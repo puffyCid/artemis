@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-pr:
-    name: Build and Test
+    name: End to End Tests
     strategy:
       fail-fast: false
       matrix:
@@ -51,17 +51,7 @@ jobs:
         run: cargo fmt -- --check
 
       - name: Install just
-        run: cargo install just --version 1.59.0 --locked
-
-      - name: Windows Environment
-        if: matrix.info.os == 'windows-latest'
-        run: "Get-ChildItem Env:"
-        shell: pwsh
-
-      - name: Windows ARM Environment
-        if: matrix.info.os == 'windows-11-arm'
-        run: "Get-ChildItem Env:"
-        shell: pwsh
+        run: cargo install just --version 1.59.0 --locked --force
 
       - name: Run clippy
         run: just

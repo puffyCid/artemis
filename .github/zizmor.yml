@@ -1,15 +1,4 @@
 rules:
-  stale-action-refs:
-    ignore:
-      - pullrequest.yml
-      - cross.yml
-      - cross-release.yml
-      - main.yml
-      - nightly.yml
-      - coverage.yml
-      - release.yml
-      - packages.yml
-      - end2end.yml
   forbidden-uses:
     config:
       allow:
