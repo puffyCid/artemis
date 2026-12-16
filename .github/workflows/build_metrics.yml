@@ -1,4 +1,4 @@
-name: Artemis Compile Time with Bencher
+name: Artemis Build Metrics
 
 on:
   push:
@@ -14,26 +14,37 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  benchmark_base_branch:
-    name: Continuous Compile Time with Bencher
+  metrics:
+    name: ${{ matrix.metric.name }}
     # From Bencher docs: "DO NOT REMOVE: For handling Fork PRs see Pull Requests from Forks"
     permissions:
       contents: read
       checks: write # publish benchmark reports
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        metric:
+        - name: Compile Time with Bencher
+          recipe: _ci_cli
+        - name: CLI Size with Bencher
+          recipe: _ci_cli_size
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
       - name: Update Rust toolchain
         run: rustup upgrade
+
       - name: Install just
         run: cargo install just --version 1.59.0 --locked --force
+
       - name: Setup Bencher
         uses: bencherdev/bencher@c1af422ce465c0caec8070ec00e1966ba24c0ef1 # v0.6.19
-      - name: Compile Artemis
+      - name: Track Metric
         env:
             BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            RECIPE: ${{ matrix.metric.recipe}}
 
-        run: just _ci_cli main
+        run: just ${RECIPE} main
