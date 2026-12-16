@@ -28,7 +28,7 @@ jobs:
       - name: Update Rust toolchain
         run: rustup upgrade
       - name: Install just
-        run: cargo install just --version 1.59.0 --locked
+        run: cargo install just --version 1.59.0 --locked --force
       - name: Setup Bencher
         uses: bencherdev/bencher@c1af422ce465c0caec8070ec00e1966ba24c0ef1 # v0.6.19
       - name: Compile Artemis

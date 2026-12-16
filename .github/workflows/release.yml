@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: Install just
-        run: cargo install just --version 1.59.0 --locked
+        run: cargo install just --version 1.59.0 --locked --force
 
       - name: Build Artemis
         if: matrix.info.os == 'ubuntu-latest'

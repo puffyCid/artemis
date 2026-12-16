@@ -51,7 +51,7 @@ jobs:
         run: cargo fmt -- --check
 
       - name: Install just
-        run: cargo install just --version 1.59.0 --locked
+        run: cargo install just --version 1.59.0 --locked --force
 
       - name: Windows Environment
         if: matrix.info.os == 'windows-latest'
