@@ -45,6 +45,6 @@ jobs:
         env:
             BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-            RECIPE: ${{ matrix.metric.recipe}}
+            RECIPE: ${{ matrix.metric.recipe }}
 
         run: just ${RECIPE} main
