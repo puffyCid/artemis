@@ -76,7 +76,7 @@ Vagrant.configure("2") do |config|
       group: "vagrant",
       rsync__rsync_path: "doas rsync",
       rsync__exclude: ["target/", ".platforms/", "Vagrantfile", ".vagrant/"]
-      
+
     # .platforms/assemble.sh exports OPENBSD_BOX env value.
     openbsd.vm.box = ENV.fetch("OPENBSD_BOX", "artemis-openbsd-80-amd64")
     openbsd.vm.provider :libvirt do |obsd_libvirt|
@@ -95,7 +95,7 @@ Vagrant.configure("2") do |config|
       rsync__rsync_path: "sudo rsync",
       rsync__exclude: ["target/", ".platforms/", "Vagrantfile", ".vagrant/"]
 
-    # .platforms/assemble.sh exports OPENBSD_BOX env value.
+    # .platforms/assemble.sh exports NETBSD_BOX env value.
     netbsd.vm.box = ENV.fetch("NETBSD_BOX", "artemis-netbsd-111-amd64")
     netbsd.vm.provider :libvirt do |lv|
       lv.graphics_type = "vnc"

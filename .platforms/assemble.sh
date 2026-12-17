@@ -15,9 +15,9 @@ recipe=
 
 usage() {
   cat >&2 <<'EOF'
-usage: .platforms/bsd.sh [--dry-run] [--arch <arch>] box <openbsd|netbsd> [arch]
-       .platforms/bsd.sh [--dry-run] [--arch <arch>] build <openbsd|netbsd> [recipe]
-       .platforms/bsd.sh [--dry-run] [--arch <arch>] down <openbsd|netbsd>
+usage: .platforms/assemble.sh [--dry-run] [--arch <arch>] box <openbsd|netbsd> [arch]
+       .platforms/assemble.sh [--dry-run] [--arch <arch>] build <openbsd|netbsd> [recipe]
+       .platforms/assemble.sh [--dry-run] [--arch <arch>] down <openbsd|netbsd>
 
 Script defaults to host info for arch.
 openbsd: amd64, arm64. netbsd: amd64, aarch64.
