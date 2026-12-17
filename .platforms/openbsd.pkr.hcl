@@ -146,7 +146,7 @@ locals {
     disk          = "sd0"
   })
 
-  box_name   = "openbsd-${local.ver_compact}-${var.arch}"
+  box_name   = "openbsd"
   output_dir = "output-openbsd-${local.ver_compact}-${var.arch}"
 }
 

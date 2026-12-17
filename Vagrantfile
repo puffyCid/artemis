@@ -11,7 +11,7 @@ cpus = [1, (0.30 * `nproc`.to_i).to_i].max
 Vagrant.configure("2") do |config|
 
   config.vm.provider :libvirt do |config_vm|
-    config_vm.memory = "4096"
+    config_vm.memory = "8192"
     config_vm.cpus = cpus
     config_vm.driver = "kvm"
     config_vm.nic_model_type = "virtio"

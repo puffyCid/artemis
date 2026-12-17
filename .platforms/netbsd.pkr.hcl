@@ -138,7 +138,7 @@ locals {
   pkg_arch = var.arch
   pkg_path = "https://${var.mirror}/pub/pkgsrc/packages/NetBSD/${local.pkg_arch}/${var.netbsd_release}/All"
 
-  box_name   = "netbsd-${local.ver_compact}-${var.arch}"
+  box_name   = "netbsd"
   output_dir = "output-netbsd-${local.ver_compact}-${var.arch}"
 }
 
