@@ -423,3 +423,8 @@ daemon-preview: (server-podman)
   podman run -d --network daemonnet localhost/daemon-endpoint
   podman run -d --network daemonnet localhost/daemon-endpoint
   podman run -d --network daemonnet localhost/daemon-endpoint
+
+# Build for esoteric platforms like OpenBSD or NetBSD using Packer and Vagrant
+[group('platforms')]
+assemble *args:
+  @sh ./.platforms/assemble.sh {{args}}

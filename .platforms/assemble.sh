@@ -5,28 +5,33 @@ set -euo pipefail
 
 GUEST_DIR=/home/vagrant/artemis
 RECIPES="cli slim tiny duck"
+guest_prelude='if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi'
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 
 dry_run=0
 arch_override=
+version_override=
+version=
 recipe=
 
 usage() {
   cat >&2 <<'EOF'
-usage: .platforms/assemble.sh [--dry-run] [--arch <arch>] box <openbsd|netbsd> [arch]
-       .platforms/assemble.sh [--dry-run] [--arch <arch>] build <openbsd|netbsd> [recipe]
-       .platforms/assemble.sh [--dry-run] [--arch <arch>] down <openbsd|netbsd>
+usage: .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] box <openbsd|netbsd> [arch]
+       .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] build <openbsd|netbsd> [recipe]
+       .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] down <openbsd|netbsd>
 
+Flags control box, build, or down.
 Script defaults to host info for arch.
-openbsd: amd64, arm64. netbsd: amd64, aarch64.
-recipe must be one of: cli slim tiny duck.
+Version selects the OS version.
+recipe should be one of: cli slim tiny duck.
+build requires the box from: ./.platforms/assemble.sh box <os>
 EOF
   exit 2
 }
 
-# Print a command during --dry-run. 
+# Print a command during --dry-run.
 # Otherwise run commands for packer, vagrant, ssh, and scp.
 run() {
   if [ "$dry_run" -eq 1 ]; then
@@ -36,6 +41,31 @@ run() {
     return 0
   fi
   "$@"
+}
+
+# Packer var-files are relative to .platforms/.
+packer_run() {
+  if [ "$dry_run" -eq 1 ]; then
+    printf '+ (cd %q &&' .platforms
+    printf ' %q' "$@"
+    printf ')\n'
+    return 0
+  fi
+  ( cd .platforms && "$@" )
+}
+
+# Vagrantfile reads *_BOX and *_MACHINE when it loads.
+vagrant_run() {
+  run env "${box_env}=${box_name}" "${machine_env}=${machine}" vagrant "$@"
+}
+
+packer_build() {
+  packer_run packer init "${os}.pkr.hcl"
+  packer_run packer build \
+    -var-file="$var_file" \
+    -var "arch=${pkr_arch}" \
+    -var "${release_var}=${version}" \
+    "${os}.pkr.hcl"
 }
 
 # Map a host or user arch onto the arch string in the Packer template.
@@ -54,22 +84,25 @@ packer_arch() {
   esac
 }
 
-# Assign os machine release ver pkr_arch box_env box_name
-#       template var_file box_file box_path details
 load_platform() {
   os=$1
   local raw=${2:-$(uname -m)}
+  local default_version supported_versions
 
   case "$os" in
     openbsd)
-      machine=openbsd
-      release=8.0
+      default_version=8.0
+      supported_versions="8.0"
+      machine_env=OPENBSD_MACHINE
       box_env=OPENBSD_BOX
+      release_var=openbsd_release
       ;;
     netbsd)
-      machine=netbsd
-      release=11.1
+      default_version=11.1
+      supported_versions="11.1"
+      machine_env=NETBSD_MACHINE
       box_env=NETBSD_BOX
+      release_var=netbsd_release
       ;;
     *)
       echo "unsupported os ${os} (expected openbsd or netbsd)" >&2
@@ -77,8 +110,18 @@ load_platform() {
       ;;
   esac
 
+  version=${version_override:-$default_version}
+  case " ${supported_versions} " in
+    *" ${version} "*) ;;
+    *)
+      echo "unsupported version ${version} for ${os} (supported: ${supported_versions})" >&2
+      exit 1
+      ;;
+  esac
+
   pkr_arch=$(packer_arch "$os" "$raw")
-  ver=${release//./}
+  ver=${version//./}
+  machine="${os}${ver}"
   template=".platforms/${os}.pkr.hcl"
   var_file="http/${os}/${os}-${pkr_arch}.pkrvars.hcl"
   box_file="${os}-${ver}-${pkr_arch}.box"
@@ -98,8 +141,8 @@ load_platform() {
 show_platform() {
   printf 'action:    %s\n' "$1"
   printf 'os:        %s\n' "$os"
-  printf 'machine:   %s\n' "$machine"
-  printf 'release:   %s\n' "$release"
+  printf 'version:   %s\n' "$version"
+  printf 'machine:   %s=%s\n' "$machine_env" "$machine"
   printf 'arch:      %s\n' "$pkr_arch"
   printf 'box:       %s=%s\n' "$box_env" "$box_name"
   printf 'template:  %s\n' "$template"
@@ -112,9 +155,34 @@ show_platform() {
   printf 'dry_run:   %s\n' "$dry_run"
 }
 
+box_installed() {
+  local list
+  list=$(vagrant box list) || exit 1
+  printf '%s\n' "$list" | awk '{print $1}' | grep -qx "$box_name"
+}
+
 cmd_box() {
   load_platform "$1" "$arch_override"
-  show_platform box
+  if [ "$dry_run" -eq 1 ]; then
+    show_platform box
+    packer_build
+    run vagrant box add --provider libvirt --name "$box_name" "$box_path"
+    return 0
+  fi
+  if box_installed; then
+    echo "box ${box_name} already installed"
+    return 0
+  fi
+  # Re-run of a finished packer build only registers the file.
+  # vagrant box remove <name> to force packer to run again.
+  if [ ! -f "$box_path" ]; then
+    packer_build
+  fi
+  if [ ! -f "$box_path" ]; then
+    echo "packer did not write ${box_path}" >&2
+    exit 1
+  fi
+  run vagrant box add --provider libvirt --name "$box_name" "$box_path"
 }
 
 cmd_build() {
@@ -127,12 +195,70 @@ cmd_build() {
       ;;
   esac
   load_platform "$1" "$arch_override"
-  show_platform build
+
+  local guest_cmd
+  guest_cmd="cd ${GUEST_DIR} && ${guest_prelude} && just ${recipe}"
+
+  if [ "$dry_run" -eq 1 ]; then
+    show_platform build
+    vagrant_run up "$machine" --provider libvirt
+    vagrant_run rsync "$machine"
+    vagrant_run ssh "$machine" -c "$guest_cmd"
+    printf '+ rustc host triple from the guest, then scp %s:%s/target/release/artemis target/%s-%s/<triple>/release/artemis\n' \
+      "$machine" "$GUEST_DIR" "$os" "$version"
+    return 0
+  fi
+
+  if ! box_installed; then
+    local hint="./.platforms/assemble.sh"
+    if [ -n "$version_override" ]; then
+      echo "box ${box_name} is missing; building it"
+      cmd_box "$os"
+    fi
+    if [ -n "$arch_override" ]; then
+      hint="${hint} --arch ${pkr_arch}"
+    fi
+    echo "missing ${box_name}; run: ${hint} box ${os}" >&2
+    exit 1
+  fi
+
+  echo "building ${recipe} on ${box_name}"
+  vagrant_run up "$machine" --provider libvirt
+  vagrant_run rsync "$machine"
+  vagrant_run ssh "$machine" -c "$guest_cmd"
+
+  local cfg rustc_v triple dest
+  cfg=$(mktemp)
+  trap 'rm -f "$cfg"' EXIT
+  env "${box_env}=${box_name}" "${machine_env}=${machine}" vagrant ssh-config "$machine" > "$cfg"
+
+  rustc_v=$(ssh -F "$cfg" "$machine" "${guest_prelude}; rustc -vV")
+  triple=$(printf '%s\n' "$rustc_v" | sed -n 's/^host: //p')
+  triple=${triple//$'\r'/}
+  case "$triple" in
+    *[!A-Za-z0-9_-]*|"")
+      echo "unexpected rustc host triple: '${triple}'" >&2
+      exit 1
+      ;;
+    *-*-*) ;;
+    *)
+      echo "unexpected rustc host triple: '${triple}'" >&2
+      exit 1
+      ;;
+  esac
+
+  dest="target/${os}-${version}/${triple}/release"
+  mkdir -p "$dest"
+  run scp -F "$cfg" "${machine}:${GUEST_DIR}/target/release/artemis" "${dest}/artemis"
+  echo "binary: ${dest}/artemis"
 }
 
 cmd_down() {
   load_platform "$1" "$arch_override"
-  show_platform down
+  if [ "$dry_run" -eq 1 ]; then
+    show_platform down
+  fi
+  vagrant_run halt "$machine"
 }
 
 while [ $# -gt 0 ]; do
@@ -141,6 +267,11 @@ while [ $# -gt 0 ]; do
     --arch)
       [ $# -ge 2 ] || usage
       arch_override=$2
+      shift 2
+      ;;
+    --version)
+      [ $# -ge 2 ] || usage
+      version_override=$2
       shift 2
       ;;
     --) shift; break ;;
@@ -154,13 +285,25 @@ action=$1
 os=$2
 shift 2
 
+case "$os" in
+  openbsd|netbsd) ;;
+  *)
+    echo "unsupported os ${os} (expected openbsd or netbsd)" >&2
+    exit 1
+    ;;
+esac
+
 case "$action" in
   box)
     if [ $# -gt 1 ]; then usage; fi
     if [ $# -eq 1 ]; then
-      if [ -n "$arch_override" ] && [ "$arch_override" != "$1" ]; then
-        echo "arch given twice: --arch ${arch_override} and ${1}" >&2
-        exit 2
+      if [ -n "$arch_override" ]; then
+        left=$(packer_arch "$os" "$arch_override")
+        right=$(packer_arch "$os" "$1")
+        if [ "$left" != "$right" ]; then
+          echo "arch given twice: --arch ${arch_override} and ${1}" >&2
+          exit 2
+        fi
       fi
       arch_override=$1
     fi
