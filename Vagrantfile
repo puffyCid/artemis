@@ -65,7 +65,7 @@ Vagrant.configure("2") do |config|
     end
   end
 
-  config.vm.define "openbsd" do |openbsd|
+  config.vm.define ENV.fetch("OPENBSD_MACHINE", "openbsd") do |openbsd|
     # OpenBSD specific shell and command overrides
     openbsd.ssh.shell = "ksh -l"
     openbsd.ssh.sudo_command = "doas -n %c"
@@ -77,14 +77,14 @@ Vagrant.configure("2") do |config|
       rsync__rsync_path: "doas rsync",
       rsync__exclude: ["target/", ".platforms/", "Vagrantfile", ".vagrant/"]
 
-    # .platforms/assemble.sh exports OPENBSD_BOX env value.
-    openbsd.vm.box = ENV.fetch("OPENBSD_BOX", "artemis-openbsd-80-amd64")
+    # assemble.sh sets OPENBSD_MACHINE and OPENBSD_BOX before it calls vagrant.
+    openbsd.vm.box = ENV.fetch("OPENBSD_BOX", "artemis-openbsd")
     openbsd.vm.provider :libvirt do |obsd_libvirt|
       obsd_libvirt.graphics_type = 'vnc'
     end
   end
 
-  config.vm.define "netbsd" do |netbsd|
+  config.vm.define ENV.fetch("NETBSD_MACHINE", "netbsd") do |netbsd|
     netbsd.ssh.shell = "sh -l"
     netbsd.ssh.sudo_command = "sudo -n %c"
 
@@ -96,7 +96,7 @@ Vagrant.configure("2") do |config|
       rsync__exclude: ["target/", ".platforms/", "Vagrantfile", ".vagrant/"]
 
     # .platforms/assemble.sh exports NETBSD_BOX env value.
-    netbsd.vm.box = ENV.fetch("NETBSD_BOX", "artemis-netbsd-111-amd64")
+    netbsd.vm.box = ENV.fetch("NETBSD_BOX", "artemis-netbsd")
     netbsd.vm.provider :libvirt do |lv|
       lv.graphics_type = "vnc"
     end

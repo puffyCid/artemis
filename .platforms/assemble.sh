@@ -121,6 +121,11 @@ load_platform() {
 
   pkr_arch=$(packer_arch "$os" "$raw")
   ver=${version//./}
+   if [ -n "$version_override" ] && [ "$version" != "$default_version" ]; then
+    machine="${os}${ver}"
+   else
+    machine=$os
+   fi
   machine="${os}${ver}"
   template=".platforms/${os}.pkr.hcl"
   var_file="http/${os}/${os}-${pkr_arch}.pkrvars.hcl"
