@@ -16,6 +16,7 @@ version_override=
 version=
 recipe=
 
+# Very simple cli doc
 usage() {
   cat >&2 <<'EOF'
 usage: .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] box <openbsd|netbsd> [arch]
@@ -59,6 +60,7 @@ vagrant_run() {
   run env "${box_env}=${box_name}" "${machine_env}=${machine}" vagrant "$@"
 }
 
+# Crete the Vagrant box using packer
 packer_build() {
   packer_run packer init "${os}.pkr.hcl"
   packer_run packer build \
@@ -84,6 +86,7 @@ packer_arch() {
   esac
 }
 
+# Load defaults
 load_platform() {
   os=$1
   local raw=${2:-$(uname -m)}
@@ -143,6 +146,7 @@ load_platform() {
   fi
 }
 
+# Show dry run results
 show_platform() {
   printf 'action:    %s\n' "$1"
   printf 'os:        %s\n' "$os"
@@ -166,6 +170,7 @@ box_installed() {
   printf '%s\n' "$list" | awk '{print $1}' | grep -qx "$box_name"
 }
 
+# Create Vagrant box via Packer
 cmd_box() {
   load_platform "$1" "$arch_override"
   if [ "$dry_run" -eq 1 ]; then
@@ -190,6 +195,8 @@ cmd_box() {
   run vagrant box add --provider libvirt --name "$box_name" "$box_path"
 }
 
+# Compile artemis on specified box
+# Will also try to build the box if not found
 cmd_build() {
   recipe=${2:-cli}
   case " ${RECIPES} " in
@@ -234,7 +241,6 @@ cmd_build() {
 
   local cfg rustc_v triple dest
   cfg=$(mktemp)
-  trap 'rm -f "$cfg"' EXIT
   env "${box_env}=${box_name}" "${machine_env}=${machine}" vagrant ssh-config "$machine" > "$cfg"
 
   rustc_v=$(ssh -F "$cfg" "$machine" "${guest_prelude}; rustc -vV")
@@ -255,9 +261,11 @@ cmd_build() {
   dest="target/${os}-${version}/${triple}/release"
   mkdir -p "$dest"
   run scp -F "$cfg" "${machine}:${GUEST_DIR}/target/release/artemis" "${dest}/artemis"
-  echo "binary: ${dest}/artemis"
+  echo "binary is located at: ${dest}/artemis"
+  rm -f "$cfg" EXIT
 }
 
+# Stops running Vagrant box
 cmd_down() {
   load_platform "$1" "$arch_override"
   if [ "$dry_run" -eq 1 ]; then
