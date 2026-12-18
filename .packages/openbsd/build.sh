@@ -63,7 +63,7 @@ EOF
 # OpenBSD pkg name conventions
 # https://man.openbsd.org/packages-specs.7
 pkg_create_name="artemis-${ver}.tgz"
-pkg_create_file="target/release/${pkg_create_name}"
+pkg_create_file="target/release-action/${pkg_create_name}"
 pkg_file="target/release-action/artemis-v${ver}.${triple}.tgz"
 
 
