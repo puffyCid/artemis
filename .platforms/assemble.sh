@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 
 # https://gist.github.com/mohanpedala/1e2ff5661761d3abd0385e8223e16425
 set -euo pipefail
@@ -298,7 +298,6 @@ cmd_package() {
 
   rustc_v=$(ssh -F "$cfg" "$machine" "${guest_prelude}; rustc -vV")
   triple=$(printf '%s\n' "$rustc_v" | sed -n 's/^host: //p')
-  triple=${triple//$'\r'/}
   case "$triple" in
     *[!A-Za-z0-9_-]*|"")
       rm -f "$cfg"

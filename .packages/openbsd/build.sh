@@ -79,4 +79,4 @@ pkg_create \
 mv -f "$pkg_create_file" "$pkg_file"
 
 echo "package: ${pkg_file}"
-echo "Install with 'doas pkg_add -D unsigned ./${pkg_create_name}'"
+echo "Install: rename to ${pkg_create_name} and 'doas pkg_add -D unsigned ./${pkg_create_name}'"
