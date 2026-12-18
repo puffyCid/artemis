@@ -427,7 +427,7 @@ daemon-preview: (server-podman)
 # Build for esoteric platforms like OpenBSD or NetBSD using Packer and Vagrant
 [group('platforms')]
 assemble *args:
-  @sh .platforms/assemble.sh {{args}}
+  @bash .platforms/assemble.sh {{args}}
 
 # Build and package artemis for OpenBSD
 [group('platforms')]
