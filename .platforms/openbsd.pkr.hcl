@@ -209,6 +209,7 @@ build {
       "usermod -L vagrant vagrant",
 
       "pkg_add -I ${var.packages}",
+      "su - vagrant -c 'cargo install cargo-auditable'",
     ]
   }
 

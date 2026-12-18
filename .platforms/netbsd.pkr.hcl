@@ -239,9 +239,11 @@ build {
       "if [ \"$(uname -m)\" = amd64 ] || [ \"$(uname -m)\" = x86_64 ]; then",
       "  su - vagrant -c 'curl --proto \"=https\" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable'",
       "  su - vagrant -c '\"$HOME\"/.cargo/bin/cargo install just'",
+      "  su - vagrant -c '\"$HOME\"/.cargo/bin/cargo install cargo-auditable'",
       "  grep -q .cargo/bin /home/vagrant/.profile || echo 'export PATH=\"$HOME/.cargo/bin:$PATH\"' >> /home/vagrant/.profile",
       "  chown vagrant:users /home/vagrant/.profile",
       "fi",
+
     ]
   }
 

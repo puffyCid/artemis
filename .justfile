@@ -438,3 +438,8 @@ _package_openbsd:
 [group('platforms')]
 _package_netbsd:
   @sh .packages/netbsd/build.sh
+
+# Build artemis using CI release-action profile
+[group('platforms')]
+_bsd_release:
+  cargo auditable build --profile release-action --bin artemis

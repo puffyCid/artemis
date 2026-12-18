@@ -11,9 +11,9 @@ fi
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$repo_root"
 
-bin=target/release/artemis
+bin=target/release-action/artemis
 if [ ! -f "$bin" ]; then
-  echo "missing ${bin}; build with just cli (or slim) first" >&2
+  echo "missing ${bin}; build with just _bsd_release first" >&2
   exit 1
 fi
 
@@ -34,7 +34,7 @@ case "$triple" in
 esac
 
 pkg_name="artemis-v${ver}.${triple}"
-pkg_file="target/release/${pkg_name}.tgz"
+pkg_file="target/release-action/${pkg_name}.tgz"
 
 stage=$(mktemp -d)
 plist=$(mktemp)
@@ -64,7 +64,7 @@ EOF
 # https://man.openbsd.org/packages-specs.7
 pkg_create_name="artemis-${ver}.tgz"
 pkg_create_file="target/release/${pkg_create_name}"
-pkg_file="target/release/artemis-v${ver}.${triple}.tgz"
+pkg_file="target/release-action/artemis-v${ver}.${triple}.tgz"
 
 
 pkg_create \

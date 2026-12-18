@@ -4,7 +4,8 @@
 set -euo pipefail
 
 GUEST_DIR=/home/vagrant/artemis
-RECIPES="cli slim tiny duck"
+RECIPES="cli slim tiny duck _bsd_release"
+PROFILE_DIR=release-action
 guest_prelude='if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi'
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -197,7 +198,7 @@ cmd_box() {
 # Compile artemis on specified box
 # Will also try to build the box if not found
 cmd_build() {
-  recipe=${2:-cli}
+  recipe=${2:-_bsd_release}
   case " ${RECIPES} " in
     *" ${recipe} "*) ;;
     *)
@@ -207,6 +208,18 @@ cmd_build() {
   esac
   load_platform "$1" "$arch_override"
 
+  local profile_dir guest_bin
+  case "$recipe" in
+    _bsd_release)
+      profile_dir=release-action
+      guest_bin=target/release-action/artemis
+      ;;
+    *)
+      profile_dir=release
+      guest_bin=target/release/artemis
+      ;;
+  esac
+
   local guest_cmd
   guest_cmd="cd ${GUEST_DIR} && ${guest_prelude} && just ${recipe}"
 
@@ -215,8 +228,8 @@ cmd_build() {
     vagrant_run up "$machine" --provider libvirt
     vagrant_run rsync "$machine"
     vagrant_run ssh "$machine" -c "$guest_cmd"
-    printf '+ rustc host triple from the guest, then scp %s:%s/target/release/artemis target/%s-%s/<triple>/release/artemis\n' \
-      "$machine" "$GUEST_DIR" "$os" "$version"
+    printf '+ scp %s:%s/%s -> target/%s-%s/<triple>/%s/artemis\n' \
+      "$machine" "$GUEST_DIR" "$guest_bin" "$os" "$version" "$profile_dir"
     return 0
   fi
 
@@ -235,37 +248,31 @@ cmd_build() {
   env "${box_env}=${box_name}" "${machine_env}=${machine}" vagrant ssh-config "$machine" > "$cfg"
 
   rustc_v=$(ssh -F "$cfg" "$machine" "${guest_prelude}; rustc -vV")
-  triple=$(printf '%s\n' "$rustc_v" | sed -n 's/^host: //p')
-  triple=${triple//$'\r'/}
+  triple=$(printf '%s\n' "$rustc_v" | sed -n 's/^host: //p' | tr -d '\r')
   case "$triple" in
     *[!A-Za-z0-9_-]*|"")
+      rm -f "$cfg"
       echo "unexpected rustc host triple: '${triple}'" >&2
       exit 1
       ;;
     *-*-*) ;;
     *)
+      rm -f "$cfg"
       echo "unexpected rustc host triple: '${triple}'" >&2
       exit 1
       ;;
   esac
 
-  dest="target/${os}-${version}/${triple}/release"
+  dest="target/${os}-${version}/${triple}/${profile_dir}"
   mkdir -p "$dest"
-  run scp -q -F "$cfg" "${machine}:${GUEST_DIR}/target/release/artemis" "${dest}/artemis"
-  echo "binary is located at: ${dest}/artemis"
+  run scp -q -F "$cfg" "${machine}:${GUEST_DIR}/${guest_bin}" "${dest}/artemis"
   rm -f "$cfg"
+  echo "binary is located at: ${dest}/artemis"
 }
 
 # Build an OpenBSD/NetBSD package on the guest and copy it to the host.
 cmd_package() {
-  recipe=${2:-cli}
-  case " ${RECIPES} " in
-    *" ${recipe} "*) ;;
-    *)
-      echo "recipe must be one of: ${RECIPES}" >&2
-      exit 1
-      ;;
-  esac
+  # Release packages always use the CI profile.
   load_platform "$1" "$arch_override"
 
   local pkg_recipe
@@ -279,15 +286,14 @@ cmd_package() {
 
   if [ "$dry_run" -eq 1 ]; then
     show_platform package
-    printf '+ cmd_build %s %s\n' "$os" "$recipe"
+    printf '+ cmd_build %s _bsd_release\n' "$os"
     vagrant_run ssh "$machine" -c "$guest_pkg_cmd"
-    printf '+ scp -q guest target/release/artemis-v*.%s.tgz -> target/%s-%s/<triple>/release/\n' \
-      "x86_64-unknown-${os}" "$os" "$version"
+    printf '+ scp package + binary under target/%s-%s/<triple>/release-action/\n' \
+      "$os" "$version"
     return 0
   fi
 
-  # Box + binary (+ host copy of the binary)
-  cmd_build "$1" "$recipe"
+  cmd_build "$1" _bsd_release
 
   echo "packaging with 'just ${pkg_recipe}' on ${box_name}"
   vagrant_run ssh "$machine" -c "$guest_pkg_cmd"
@@ -297,7 +303,7 @@ cmd_package() {
   env "${box_env}=${box_name}" "${machine_env}=${machine}" vagrant ssh-config "$machine" > "$cfg"
 
   rustc_v=$(ssh -F "$cfg" "$machine" "${guest_prelude}; rustc -vV")
-  triple=$(printf '%s\n' "$rustc_v" | sed -n 's/^host: //p')
+  triple=$(printf '%s\n' "$rustc_v" | sed -n 's/^host: //p' | tr -d '\r')
   case "$triple" in
     *[!A-Za-z0-9_-]*|"")
       rm -f "$cfg"
@@ -320,13 +326,15 @@ cmd_package() {
   fi
 
   pkg_file="artemis-v${ver}.${triple}.tgz"
-  dest="target/${os}-${version}/${triple}/release"
+  dest="target/${os}-${version}/${triple}/release-action"
   mkdir -p "$dest"
 
   run scp -q -F "$cfg" \
-    "${machine}:${GUEST_DIR}/target/release/${pkg_file}" \
+    "${machine}:${GUEST_DIR}/target/release-action/${pkg_file}" \
     "${dest}/${pkg_file}"
   rm -f "$cfg"
+
+  echo "binary is located at: ${dest}/artemis"
   echo "package is located at: ${dest}/${pkg_file}"
 }
 
@@ -397,7 +405,7 @@ case "$action" in
     ;;
   package)
     [ $# -le 1 ] || usage
-    cmd_package "$os" "${1:-cli}"
+    cmd_package "$os"
     ;;
   *) usage ;;
 esac
