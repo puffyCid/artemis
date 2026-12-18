@@ -63,7 +63,7 @@ EOF
 # OpenBSD pkg name conventions
 # https://man.openbsd.org/packages-specs.7
 pkg_create_name="artemis-${ver}.tgz"
-pkg_create_file="target/release/${pkg_create_name}"
+pkg_file="target/release/artemis-v${ver}.${triple}.tgz"
 
 
 pkg_create \
@@ -73,7 +73,7 @@ pkg_create \
   -D "COMMENT=${comment}" \
   -D "MAINTAINER=puffyCid" \
   -B "$stage" \
-  "$pkg_create_file"
+  "$pkg_file"
 
 echo "package: ${pkg_file}"
-echo "Install with 'doas -D unsigned ./${pkg_create_name}'"
+echo "Install with 'doas pkg_add -D unsigned ./${pkg_create_name}'"
