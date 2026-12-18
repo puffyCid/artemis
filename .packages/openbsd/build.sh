@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build an OpenBSD package for artemis. Run from the repo root on OpenBSD.
-# Requires target/release/artemis binary
+# Requires target/release-action/artemis binary
 set -euo pipefail
 
 if [ "$(uname -s)" != OpenBSD ]; then

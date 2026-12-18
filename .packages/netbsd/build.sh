@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build a NetBSD package for artemis. Run from the repo root on NetBSD.
-# Requires target/release/artemis
+# Requires target/release-action/artemis
 set -euo pipefail
 
 if [ "$(uname -s)" != NetBSD ]; then
