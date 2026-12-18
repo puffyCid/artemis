@@ -203,6 +203,11 @@ build {
       "chmod 0600 /home/vagrant/.ssh/authorized_keys",
       "chown -R vagrant:vagrant /home/vagrant/.ssh",
 
+      # Raise the user memory limit
+      "printf '%s\\n' 'vagrant:\\' '	:datasize-cur=infinity:\\' '	:datasize-max=infinity:\\' '	:openfiles-cur=4096:\\' '	:openfiles-max=8192:\\' '	:tc=default:' >> /etc/login.conf",
+      "cap_mkdb /etc/login.conf",
+      "usermod -L vagrant vagrant",
+
       "pkg_add -I ${var.packages}",
     ]
   }

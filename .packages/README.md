@@ -70,3 +70,12 @@ References for signing and notarizing cli/Rust tools:
 
 1. Install [cross](https://github.com/cross-rs/cross)
 2. Run `just vib`
+
+## OpenBSD
+1. Requires Vagrant and Packer
+2. Run `just assemble package openbsd`
+
+
+## NetBSD
+1. Requires Vagrant and Packer
+2. Run `just assemble package netbsd`

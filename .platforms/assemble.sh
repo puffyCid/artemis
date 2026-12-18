@@ -21,13 +21,12 @@ usage() {
   cat >&2 <<'EOF'
 usage: .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] box <openbsd|netbsd> [arch]
        .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] build <openbsd|netbsd> [recipe]
+       .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] package <openbsd|netbsd> [recipe]
        .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] down <openbsd|netbsd>
 
-Flags control box, build, or down.
-Script defaults to host info for arch.
-Version selects the OS version.
-recipe should be one of: cli slim tiny duck.
-build requires the box from: ./.platforms/assemble.sh box <os>
+Assemble options are: box, build, package, or down.
+Version specifies the OS version. (Optional)
+Recipe options: cli slim tiny duck.
 EOF
   exit 2
 }
@@ -222,16 +221,8 @@ cmd_build() {
   fi
 
   if ! box_installed; then
-    local hint="./.platforms/assemble.sh"
-    if [ -n "$version_override" ]; then
-      echo "box ${box_name} is missing; building it"
-      cmd_box "$os"
-    fi
-    if [ -n "$arch_override" ]; then
-      hint="${hint} --arch ${pkr_arch}"
-    fi
-    echo "missing ${box_name}; run: ${hint} box ${os}" >&2
-    exit 1
+    echo "box ${box_name} is missing; building it"
+    cmd_box "$os"
   fi
 
   echo "building ${recipe} on ${box_name}"
@@ -260,9 +251,84 @@ cmd_build() {
 
   dest="target/${os}-${version}/${triple}/release"
   mkdir -p "$dest"
-  run scp -F "$cfg" "${machine}:${GUEST_DIR}/target/release/artemis" "${dest}/artemis"
+  run scp -q -F "$cfg" "${machine}:${GUEST_DIR}/target/release/artemis" "${dest}/artemis"
   echo "binary is located at: ${dest}/artemis"
-  rm -f "$cfg" EXIT
+  rm -f "$cfg"
+}
+
+# Build an OpenBSD/NetBSD package on the guest and copy it to the host.
+cmd_package() {
+  recipe=${2:-cli}
+  case " ${RECIPES} " in
+    *" ${recipe} "*) ;;
+    *)
+      echo "recipe must be one of: ${RECIPES}" >&2
+      exit 1
+      ;;
+  esac
+  load_platform "$1" "$arch_override"
+
+  local pkg_recipe
+  case "$os" in
+    openbsd) pkg_recipe=_package_openbsd ;;
+    netbsd)  pkg_recipe=_package_netbsd ;;
+  esac
+
+  local guest_pkg_cmd
+  guest_pkg_cmd="cd ${GUEST_DIR} && ${guest_prelude} && just ${pkg_recipe}"
+
+  if [ "$dry_run" -eq 1 ]; then
+    show_platform package
+    printf '+ cmd_build %s %s\n' "$os" "$recipe"
+    vagrant_run ssh "$machine" -c "$guest_pkg_cmd"
+    printf '+ scp -q guest target/release/artemis-v*.%s.tgz -> target/%s-%s/<triple>/release/\n' \
+      "x86_64-unknown-${os}" "$os" "$version"
+    return 0
+  fi
+
+  # Box + binary (+ host copy of the binary)
+  cmd_build "$1" "$recipe"
+
+  echo "packaging with 'just ${pkg_recipe}' on ${box_name}"
+  vagrant_run ssh "$machine" -c "$guest_pkg_cmd"
+
+  local cfg rustc_v triple dest ver pkg_file
+  cfg=$(mktemp)
+  env "${box_env}=${box_name}" "${machine_env}=${machine}" vagrant ssh-config "$machine" > "$cfg"
+
+  rustc_v=$(ssh -F "$cfg" "$machine" "${guest_prelude}; rustc -vV")
+  triple=$(printf '%s\n' "$rustc_v" | sed -n 's/^host: //p')
+  triple=${triple//$'\r'/}
+  case "$triple" in
+    *[!A-Za-z0-9_-]*|"")
+      rm -f "$cfg"
+      echo "unexpected rustc host triple: '${triple}'" >&2
+      exit 1
+      ;;
+    *-*-*) ;;
+    *)
+      rm -f "$cfg"
+      echo "unexpected rustc host triple: '${triple}'" >&2
+      exit 1
+      ;;
+  esac
+
+  ver=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
+  if [ -z "$ver" ]; then
+    rm -f "$cfg"
+    echo "could not read version from Cargo.toml" >&2
+    exit 1
+  fi
+
+  pkg_file="artemis-v${ver}.${triple}.tgz"
+  dest="target/${os}-${version}/${triple}/release"
+  mkdir -p "$dest"
+
+  run scp -q -F "$cfg" \
+    "${machine}:${GUEST_DIR}/target/release/${pkg_file}" \
+    "${dest}/${pkg_file}"
+  rm -f "$cfg"
+  echo "package is located at: ${dest}/${pkg_file}"
 }
 
 # Stops running Vagrant box
@@ -329,6 +395,10 @@ case "$action" in
   down)
     [ $# -eq 0 ] || usage
     cmd_down "$os"
+    ;;
+  package)
+    [ $# -le 1 ] || usage
+    cmd_package "$os" "${1:-cli}"
     ;;
   *) usage ;;
 esac

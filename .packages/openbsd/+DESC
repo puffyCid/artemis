@@ -1,0 +1,4 @@
+Provides a command line digital forensic and incident 
+response (DFIR) tool that collects forensic data from systems. 
+Artemis can be used to investigation suspicious or malicious
+activity on a system.
