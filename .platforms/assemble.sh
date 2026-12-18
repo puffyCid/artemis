@@ -198,7 +198,7 @@ cmd_box() {
 # Compile artemis on specified box
 # Will also try to build the box if not found
 cmd_build() {
-  recipe=${2:-_bsd_release}
+  recipe=${2:-cli}
   case " ${RECIPES} " in
     *" ${recipe} "*) ;;
     *)
