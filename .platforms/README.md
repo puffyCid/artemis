@@ -4,14 +4,35 @@ Experimental [packer](https://developer.hashicorp.com/packer) templates for buil
 
 Requires a Linux host with QEMU/KVM and [libvirt](https://en.wikipedia.org/wiki/Libvirt), [packer](https://developer.hashicorp.com/packer), and [vagrant](https://www.vagrantup.com/) (libvirt provider).
 
+
+# Auto Building Artemis or Vagrant Boxes
+
+A simple just command and bash script is available to automate building of several Vagrant boxes
+
+- assemble.sh - bash script to build boxes and artemis
+
+1. `just assemble box openbsd` builds the OpenBSD Vagrant box
+2. `just assemble build openbsd` builds artemis for OpenBSD. If the OpenBSD box is not available then the box will be built too.
+
+You can view the assemble.sh script help menu with `just assemble`
+
+```
+usage: .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] box <openbsd|netbsd> [arch]
+       .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] build <openbsd|netbsd> [recipe]
+       .platforms/assemble.sh [--dry-run] [--arch <arch>] [--version <version>] down <openbsd|netbsd>
+
+Flags control box, build, or down.
+Script defaults to host info for arch.
+Version selects the OS version.
+recipe should be one of: cli slim tiny duck.
+build requires the box from: ./.platforms/assemble.sh box <os>
+```
+
 ## OpenBSD
 
-Supports selecting **release** and **arch** at build time. Recommend to select native CPU host, otherwise QEMU emulation is used and it will be slow.
+You can build an OpenBSD Vagrant box using the `openbsd.pkr.hcl` file provided. Both Intel and ARM platforms *should* be supported.
 
-- amd64 laptop → `arch=amd64` + `accelerator=kvm`
-- arm64 laptop → `arch=arm64` + `accelerator=kvm`
-
-From `.platforms/`:
+There is an OpenBSD auto-installer that will setup the OpenBSD instance.
 
 ```bash
 packer init openbsd.pkr.hcl
@@ -40,21 +61,11 @@ packer build -var-file=http/openbsd/openbsd-amd64.pkrvars.hcl -var headless=fals
 packer build -var-file=http/openbsd/openbsd-amd64.pkrvars.hcl -var create_vagrant_box=false openbsd.pkr.hcl
 ```
 
-### Compile Artemis
-
-1. vagrant box add --name artemis-openbsd ./boxes/openbsd-80.box
-2. vagrant up openbsd
-3. vagrant ssh openbsd
-4. just cli or just slim
-
 ## NetBSD
 
-Supports selecting **release** and **arch** at build time. Recommend to select native CPU host, otherwise QEMU emulation is used and it will be slow.
+You can build a NetBSD Vagrant box using the `netbsd.pkr.hcl` file provided. Both Intel and ARM platforms *should* be supported.
 
-- amd64 laptop → `arch=amd64` + `accelerator=kvm`
-- arm64 laptop → `arch=arm64` + `accelerator=kvm`
-
-From `.platforms/`:
+There is a NetBSD bootstrap script that will setup the NetBSD instance.
 
 ```bash
 packer init netbsd.pkr.hcl
@@ -79,3 +90,11 @@ packer build -var-file=http/netbsd/netbsd-amd64.pkrvars.hcl -var headless=false 
 # Skip .box packaging while testing packer file
 packer build -var-file=http/netbsd/netbsd-amd64.pkrvars.hcl -var create_vagrant_box=false netbsd.pkr.hcl
 ```
+
+
+## Compile Artemis
+
+1. vagrant box add --name {box name} ./boxes/{box name}.box
+2. vagrant up {box name}
+3. vagrant ssh {box name}
+4. just cli or just slim

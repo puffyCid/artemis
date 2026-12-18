@@ -146,7 +146,7 @@ locals {
     disk          = "sd0"
   })
 
-  box_name   = "openbsd-${local.ver_compact}-${var.arch}"
+  box_name   = "openbsd"
   output_dir = "output-openbsd-${local.ver_compact}-${var.arch}"
 }
 
@@ -203,7 +203,13 @@ build {
       "chmod 0600 /home/vagrant/.ssh/authorized_keys",
       "chown -R vagrant:vagrant /home/vagrant/.ssh",
 
+      # Raise the user memory limit
+      "printf '%s\\n' 'vagrant:\\' '	:datasize-cur=infinity:\\' '	:datasize-max=infinity:\\' '	:openfiles-cur=4096:\\' '	:openfiles-max=8192:\\' '	:tc=default:' >> /etc/login.conf",
+      "cap_mkdb /etc/login.conf",
+      "usermod -L vagrant vagrant",
+
       "pkg_add -I ${var.packages}",
+      "su - vagrant -c 'cargo install cargo-auditable'",
     ]
   }
 

@@ -423,3 +423,23 @@ daemon-preview: (server-podman)
   podman run -d --network daemonnet localhost/daemon-endpoint
   podman run -d --network daemonnet localhost/daemon-endpoint
   podman run -d --network daemonnet localhost/daemon-endpoint
+
+# Build for esoteric platforms like OpenBSD or NetBSD using Packer and Vagrant
+[group('platforms')]
+assemble *args:
+  @bash .platforms/assemble.sh {{args}}
+
+# Build and package artemis for OpenBSD
+[group('platforms')]
+_package_openbsd:
+  @sh .packages/openbsd/build.sh
+
+# Build and package artemis for NetBSD
+[group('platforms')]
+_package_netbsd:
+  @sh .packages/netbsd/build.sh
+
+# Build artemis using CI release-action profile
+[group('platforms')]
+_bsd_release:
+  cargo auditable build --profile release-action --bin artemis
