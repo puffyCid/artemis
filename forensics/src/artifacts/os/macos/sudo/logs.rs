@@ -42,7 +42,9 @@ pub(crate) fn grab_sudo_logs(
 
 /// Filter Unified Log files to look for any entry with sudo command
 fn filter_logs(index: usize, entry: &LogEntry<'_, '_>, results: &mut Vec<LogValue>) {
-    if entry.process != Some("/usr/bin/sudo") {
+    if entry.process != Some("/usr/bin/sudo")
+        && !entry.evidence.display().to_string().contains("Persist")
+    {
         return;
     }
 
