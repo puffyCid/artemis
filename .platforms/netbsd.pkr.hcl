@@ -136,7 +136,7 @@ locals {
   qemu = local.qemu_by_arch[var.arch]
 
   pkg_arch = var.arch
-  pkg_path = "https://${var.mirror}/pub/pkgsrc/packages/NetBSD/${local.pkg_arch}/${var.netbsd_release}/All"
+  pkg_path = "https://${var.mirror}/pub/pkgsrc/packages/NetBSD/${local.pkg_arch}/${var.netbsd_release}/All/"
 
   box_name   = "netbsd"
   output_dir = "output-netbsd-${local.ver_compact}-${var.arch}"
