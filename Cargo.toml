@@ -26,11 +26,11 @@ description = "A cross platform forensic parser"
 
 [workspace.dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
-tracing = "0.1.44"
+tracing = "0.1.45"
 serde_json = "1.0.157"
 toml = "1.2.3"
 base64 = "0.23.1"
-tokio = { version = "1.54.1", features = ["full"] }
+tokio = { version = "1.54.2", features = ["full"] }
 flate2 = "1.1.11"
 glob = "0.3.4"
 reqwest = { version = "0.13.5", features = [
@@ -41,7 +41,7 @@ reqwest = { version = "0.13.5", features = [
 ] }
 sysinfo = "0.40.5"
 uuid = { version = "1.29.3", features = ["v4"] }
-rusqlite = { version = "0.43.0", features = [
+rusqlite = { version = "0.44.0", features = [
     "bundled",
     "serde_json",
     "serialize",

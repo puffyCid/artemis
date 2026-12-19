@@ -33,12 +33,12 @@ regex = "1.13.2"
 base16ct = { version = "1.0.0", default-features = false }
 digest-io = { version = "0.1.0", default-features = false }
 byteorder = "1.5.1"
-tracing-subscriber = { version = "0.3.23", features = ["json"] }
-zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+tracing-subscriber = { version = "0.3.24", features = ["json"] }
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 quick-xml = { version = "0.42.0", default-features = false, features = [
     "escape-html",
 ] }
-evtx = { version = "0.16.1", default-features = false, features = [
+evtx = { version = "0.17.0", default-features = false, features = [
     "multithreading",
 ] }
 ntfs = "0.4.0"
@@ -47,7 +47,7 @@ elf = "0.8.0"
 ruzstd = "0.9.1"
 lz4_flex = "0.14.2"
 xz2 = { version = "0.1.7", default-features = false, features = ["static"] }
-macos-unifiedlogs = "0.7.0"
+macos-unifiedlogs = "0.8.0"
 plist = "1.10.5"
 aes = "0.9.4"
 cbc = "0.2.1"
@@ -117,7 +117,7 @@ criterion = "0.8.2"
 
 # Has to be named divan. Otherwise the crate work O.o
 # https://github.com/CodSpeedHQ/codspeed-rust/tree/main/crates/divan_compat#installation
-divan = { package = "codspeed-divan-compat", version = "6.1.0" }
+divan = { package = "codspeed-divan-compat", version = "6.2.0" }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gungraun = "0.20.1"
