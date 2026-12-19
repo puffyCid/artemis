@@ -1,16 +1,12 @@
-use crate::runtime::{error::RuntimeError, helper::string_arg};
-use boa_engine::{Context, JsArgs, JsError, JsResult, JsValue, js_string};
+use crate::runtime::helper::string_arg;
+use boa_engine::{Context, JsArgs, JsResult, JsValue};
+use common::macos::LogValue;
 use macos_unifiedlogs::{
-    cache::MemoryStringCache,
-    filesystem::{LiveSystemProvider, LogarchiveProvider},
-    iterator::UnifiedLogIterator,
-    parser::{build_log, collect_timesync},
-    timesync::TimesyncBoot,
-    traits::{FileProvider, SourceFile},
-    unified_log::LogData,
+    log_entry::LogEntry,
+    logarchive::{visit_live_system, visit_logarchive},
 };
-use std::{collections::HashMap, io::Read, path::Path};
-use tracing::{error, warn};
+use std::path::PathBuf;
+use tracing::warn;
 
 /// Expose Unified Log parsing to `BoaJS`
 pub(crate) fn js_unified_log(
@@ -32,23 +28,34 @@ pub(crate) fn js_unified_log(
     } else {
         input_path
     };
-    let logs_result = if archive_path.is_some() {
-        let provider = LogarchiveProvider::new(Path::new(&archive_path.unwrap_or_default()));
-        let timesync_data = collect_timesync(&provider).unwrap_or_default();
-        parse_trace_file(&timesync_data, &provider, &path)
-    } else {
-        let provider = LiveSystemProvider;
-        let timesync_data = collect_timesync(&provider).unwrap_or_default();
-        parse_trace_file(&timesync_data, &provider, &path)
-    };
 
-    let logs: Vec<LogData> = match logs_result {
-        Ok(result) => result,
-        Err(err) => {
-            let issue = format!("Failed to get unifiedlog: {err:?}");
-            return Err(JsError::from_opaque(js_string!(issue).into()));
+    let mut logs = Vec::new();
+    let mut index = 0;
+    if let Some(archive) = &archive_path {
+        let status = visit_logarchive(&PathBuf::from(archive), |entry| {
+            if entry.evidence.display().to_string() != path {
+                return;
+            }
+
+            log_value(index, entry, &mut logs);
+            index += 1;
+        });
+        if let Err(err) = status {
+            warn!("Failed to parse Unified log archive at '{archive} - {path}': {err:?}");
         }
-    };
+    } else {
+        let status = visit_live_system(|entry| {
+            if entry.evidence.display().to_string() != path {
+                return;
+            }
+
+            log_value(index, entry, &mut logs);
+            index += 1;
+        });
+        if let Err(err) = status {
+            warn!("Failed to parse Unified log archive at '{path}': {err:?}");
+        }
+    }
 
     let results = serde_json::to_value(&logs).unwrap_or_default();
     let value = JsValue::from_json(&results, context)?;
@@ -56,59 +63,38 @@ pub(crate) fn js_unified_log(
     Ok(value)
 }
 
-/// Parse the provided log (trace) file
-fn parse_trace_file(
-    timesync_data: &HashMap<String, TimesyncBoot>,
-    provider: &impl FileProvider,
-    path: &str,
-) -> Result<Vec<LogData>, RuntimeError> {
-    for mut source in provider.tracev3_files() {
-        // Only go through provided log path
-        if source.source_path() != path {
-            continue;
-        }
-
-        return iterate_logs(source.reader(), timesync_data, provider, path);
-    }
-
-    warn!("Failed to iterate through logs");
-    Ok(Vec::new())
-}
-
-fn iterate_logs(
-    mut reader: impl Read,
-    timesync_data: &HashMap<String, TimesyncBoot>,
-    provider: &impl FileProvider,
-    evidence: &str,
-) -> Result<Vec<LogData>, RuntimeError> {
-    let mut buf = Vec::new();
-
-    let err = reader.read_to_end(&mut buf);
-    if let Err(status) = err {
-        error!("Could not read unifiedlogs: {status:?}");
-        return Err(RuntimeError::ExecuteScript);
-    }
-
-    let log_iterator = UnifiedLogIterator {
-        data: buf,
-        header: Vec::new(),
-        evidence: evidence.to_string(),
+/// Store Unified Log values
+fn log_value(index: usize, entry: &LogEntry<'_, '_>, results: &mut Vec<LogValue>) {
+    let value = LogValue {
+        index,
+        subsystem: entry.subsystem.unwrap_or_default().to_string(),
+        category: entry.category.unwrap_or_default().to_string(),
+        thread_id: entry.thread_id,
+        pid: entry.pid,
+        euid: entry.euid,
+        library: entry.library.unwrap_or_default().to_string(),
+        library_uuid: entry.library_uuid.to_string(),
+        activity_id: entry.activity_id,
+        parent_activity_id: entry.parent_activity_id,
+        timestamp: entry.timestamp().to_string(),
+        time: entry.time,
+        event_type: format!("{:?}", entry.event_type),
+        log_type: format!("{:?}", entry.log_type),
+        process: entry.process.unwrap_or_default().to_string(),
+        process_uuid: entry.process_uuid.to_string(),
+        message: entry.message().to_string(),
+        raw_message: entry.raw_message().to_string(),
+        boot_uuid: entry.boot_uuid.to_string(),
+        timezone_name: entry.timezone_name.to_string(),
+        message_flags: entry
+            .message_flags
+            .iter()
+            .map(|flag| format!("{flag:?}"))
+            .collect(),
+        evidence: entry.evidence.display().to_string(),
     };
 
-    let exclude_missing = false;
-    let mut logs = Vec::new();
-    for chunk in log_iterator {
-        let (mut results, _) = build_log(
-            &chunk,
-            provider,
-            &MemoryStringCache::default(),
-            timesync_data,
-            exclude_missing,
-        );
-
-        logs.append(&mut results);
-    }
-    Ok(logs)
+    results.push(value);
 }
 
 #[cfg(test)]

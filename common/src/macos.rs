@@ -369,3 +369,29 @@ pub enum DataAttribute {
     AttrList,
     Unknown,
 }
+
+#[derive(Serialize)]
+pub struct LogValue {
+    pub index: usize,
+    pub subsystem: String,
+    pub category: String,
+    pub thread_id: u64,
+    pub pid: u64,
+    pub euid: u32,
+    pub library: String,
+    pub library_uuid: String,
+    pub activity_id: u64,
+    pub parent_activity_id: Option<u64>,
+    pub timestamp: String,
+    pub time: f64,
+    pub event_type: String,
+    pub log_type: String,
+    pub process: String,
+    pub process_uuid: String,
+    pub message: String,
+    pub raw_message: String,
+    pub boot_uuid: String,
+    pub timezone_name: String,
+    pub message_flags: Vec<String>,
+    pub evidence: String,
+}

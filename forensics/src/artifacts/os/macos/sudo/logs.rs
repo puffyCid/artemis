@@ -1,99 +1,83 @@
 use crate::{
     artifacts::os::macos::error::MacArtifactError, structs::artifacts::os::macos::MacosSudoOptions,
 };
+use common::macos::LogValue;
 use macos_unifiedlogs::{
-    cache::MemoryStringCache,
-    filesystem::{LiveSystemProvider, LogarchiveProvider},
-    iterator::UnifiedLogIterator,
-    parser::{build_log, collect_timesync},
-    timesync::TimesyncBoot,
-    traits::{FileProvider, SourceFile},
-    unified_log::LogData,
+    log_entry::LogEntry,
+    logarchive::{visit_live_system, visit_logarchive},
 };
-use std::{collections::HashMap, io::Read, path::Path};
-use tracing::error;
+use tracing::warn;
+
+use std::path::PathBuf;
 
 /// Grab sudo log entries in the Unified Log files
-pub(crate) fn grab_sudo_logs(options: &MacosSudoOptions) -> Result<Vec<LogData>, MacArtifactError> {
+pub(crate) fn grab_sudo_logs(
+    options: &MacosSudoOptions,
+) -> Result<Vec<LogValue>, MacArtifactError> {
+    let mut results = Vec::new();
+    let mut index = 0;
     if let Some(path) = &options.logarchive_path {
-        let provider = LogarchiveProvider::new(Path::new(path));
-        let timesync_data = collect_timesync(&provider).unwrap_or_default();
-        parse_trace_file(&timesync_data, &provider)
-    } else {
-        let provider = LiveSystemProvider;
-        let timesync_data = collect_timesync(&provider).unwrap_or_default();
-        parse_trace_file(&timesync_data, &provider)
-    }
-}
+        let status = visit_logarchive(&PathBuf::from(path), |entry| {
+            filter_logs(index, entry, &mut results);
+            index += 1;
+        });
 
-fn parse_trace_file(
-    timesync_data: &HashMap<String, TimesyncBoot>,
-    provider: &impl FileProvider,
-) -> Result<Vec<LogData>, MacArtifactError> {
-    let mut sudo_logs = Vec::new();
-
-    for mut source in provider.tracev3_files() {
-        if !source.source_path().contains("Persist") {
-            continue;
+        if let Err(err) = status {
+            warn!("Failed to parse Unified log archive at '{path}': {err:?}");
         }
-        let path = source.source_path().to_string();
-        let _ = iterate_logs(
-            source.reader(),
-            timesync_data,
-            &mut sudo_logs,
-            provider,
-            &path,
-        );
+        return Ok(results);
     }
 
-    Ok(sudo_logs)
-}
+    let status = visit_live_system(|entry| {
+        filter_logs(index, entry, &mut results);
+        index += 1;
+    });
 
-fn iterate_logs(
-    mut reader: impl Read,
-    timesync_data: &HashMap<String, TimesyncBoot>,
-    sudo_logs: &mut Vec<LogData>,
-    provider: &impl FileProvider,
-    evidence: &str,
-) -> Result<(), MacArtifactError> {
-    let mut buf = Vec::new();
-
-    if let Err(err) = reader.read_to_end(&mut buf) {
-        error!("Failed to read tracev3 file: {err:?}");
-        return Err(MacArtifactError::SudoLog);
+    if let Err(err) = status {
+        warn!("Failed to parse Unified log: {err:?}");
     }
 
-    let log_iterator = UnifiedLogIterator {
-        data: buf,
-        header: Vec::new(),
-        evidence: evidence.to_string(),
-    };
-
-    let exclude_missing = false;
-
-    for chunk in log_iterator {
-        let (results, _) = build_log(
-            &chunk,
-            provider,
-            &MemoryStringCache::default(),
-            timesync_data,
-            exclude_missing,
-        );
-
-        filter_logs(results, sudo_logs);
-    }
-    Ok(())
+    Ok(results)
 }
 
 /// Filter Unified Log files to look for any entry with sudo command
-fn filter_logs(log: Vec<LogData>, sudo_logs: &mut Vec<LogData>) {
-    for entries in log {
-        if entries.process != "/usr/bin/sudo" {
-            continue;
-        }
-
-        sudo_logs.push(entries);
+fn filter_logs(index: usize, entry: &LogEntry<'_, '_>, results: &mut Vec<LogValue>) {
+    if entry.process != Some("/usr/bin/sudo")
+        || !entry.evidence.display().to_string().contains("Persist")
+    {
+        return;
     }
+
+    let value = LogValue {
+        index,
+        subsystem: entry.subsystem.unwrap_or_default().to_string(),
+        category: entry.category.unwrap_or_default().to_string(),
+        thread_id: entry.thread_id,
+        pid: entry.pid,
+        euid: entry.euid,
+        library: entry.library.unwrap_or_default().to_string(),
+        library_uuid: entry.library_uuid.to_string(),
+        activity_id: entry.activity_id,
+        parent_activity_id: entry.parent_activity_id,
+        timestamp: entry.timestamp().to_string(),
+        time: entry.time,
+        event_type: format!("{:?}", entry.event_type),
+        log_type: format!("{:?}", entry.log_type),
+        process: entry.process.unwrap_or_default().to_string(),
+        process_uuid: entry.process_uuid.to_string(),
+        message: entry.message().to_string(),
+        raw_message: entry.raw_message().to_string(),
+        boot_uuid: entry.boot_uuid.to_string(),
+        timezone_name: entry.timezone_name.to_string(),
+        message_flags: entry
+            .message_flags
+            .iter()
+            .map(|flag| format!("{flag:?}"))
+            .collect(),
+        evidence: entry.evidence.display().to_string(),
+    };
+
+    results.push(value);
 }
 
 #[cfg(test)]

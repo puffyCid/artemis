@@ -3,208 +3,123 @@ use crate::{
     output::{manager::OutputManager, record::serialize_records_to_stream},
     structs::artifacts::os::macos::UnifiedLogsOptions,
 };
+use common::macos::LogValue;
 use macos_unifiedlogs::{
-    cache::MemoryStringCache,
-    filesystem::{LiveSystemProvider, LogarchiveProvider},
-    iterator::UnifiedLogIterator,
-    parser::{build_log, collect_timesync},
-    timesync::TimesyncBoot,
-    traits::{FileProvider, SourceFile},
-    unified_log::UnifiedLogData,
+    log_entry::LogEntry,
+    logarchive::{visit_live_system, visit_logarchive},
 };
-use std::{collections::HashMap, io::Read, path::Path};
-use tracing::error;
+use std::path::PathBuf;
+use tracing::{error, warn};
 
 /// Use the provided strings, shared strings, timesync data to parse the Unified Log data at provided path.
 pub(crate) fn grab_logs(
     options: &UnifiedLogsOptions,
     manager: &mut OutputManager,
 ) -> Result<(), MacArtifactError> {
-    let mut parse_options = ParseOptions {
-        // Persist oversize strings as we parse the Unified Logs
-        oversize_strings: UnifiedLogData {
-            header: Vec::new(),
-            catalog_data: Vec::new(),
-            oversize: Vec::new(),
-            evidence: String::new(),
-        },
-        // Track missing entries. We may be able to parse them once we have all oversize strings
-        missing: Vec::new(),
-        sources: options.sources.clone(),
-    };
+    let limit = 1000;
+    let mut results = Vec::with_capacity(limit);
+    let mut index = 0;
     if let Some(path) = &options.logarchive_path {
-        let provider = LogarchiveProvider::new(Path::new(path));
-        // Parse all timesync files
-        let timesync_data = collect_timesync(&provider).unwrap_or_default();
-        let _ = parse_trace_file(
-            &timesync_data,
-            &provider,
-            &mut parse_options,
-            manager,
-            options,
-        );
-    } else {
-        let provider = LiveSystemProvider;
-        let timesync_data = collect_timesync(&provider).unwrap_or_default();
-        let _ = parse_trace_file(
-            &timesync_data,
-            &provider,
-            &mut parse_options,
-            manager,
-            options,
-        );
-    };
-    Ok(())
-}
-
-struct ParseOptions {
-    oversize_strings: UnifiedLogData,
-    missing: Vec<UnifiedLogData>,
-    sources: Vec<String>,
-}
-
-fn parse_trace_file(
-    timesync_data: &HashMap<String, TimesyncBoot>,
-    provider: &impl FileProvider,
-    options: &mut ParseOptions,
-    manager: &mut OutputManager,
-    params: &UnifiedLogsOptions,
-) -> Result<(), MacArtifactError> {
-    for mut source in provider.tracev3_files() {
-        let path = source.source_path().to_string();
-        // Only go through provided log sources
-        if !options.sources.is_empty() {
-            for entry in &options.sources.clone() {
-                if !source.source_path().contains(entry) {
-                    continue;
-                }
-                let _ = iterate_logs(
-                    source.reader(),
-                    timesync_data,
-                    options,
-                    manager,
-                    params,
-                    provider,
-                    &path,
-                );
+        let status = visit_logarchive(&PathBuf::from(path), |entry| {
+            let evidence = entry.evidence.display().to_string();
+            if !options.sources.is_empty()
+                && !options.sources.iter().any(|value| evidence.contains(value))
+            {
+                return;
             }
-            continue;
-        }
-
-        let _ = iterate_logs(
-            source.reader(),
-            timesync_data,
-            options,
-            manager,
-            params,
-            provider,
-            &path,
-        );
-    }
-
-    let include_missing = false;
-    // Now parse any missing entries
-    for leftover_data in &mut options.missing {
-        // Add all of our previous oversize data to logs for lookups
-        leftover_data.oversize = options.oversize_strings.oversize.clone();
-
-        // If we fail to find any missing data its probably due to the logs rolling
-        // Ex: tracev3A rolls, tracev3B references Oversize entry in tracev3A will trigger missing data since tracev3A is gone
-        let (entries, _) = build_log(
-            leftover_data,
-            provider,
-            &MemoryStringCache::default(),
-            timesync_data,
-            include_missing,
-        );
-        if entries.is_empty() {
-            continue;
-        }
-        let mut records = match serialize_records_to_stream(entries) {
-            Ok(results) => results,
-            Err(err) => {
-                error!("Failed to serialize remaining unifiedlogs: {err:?}");
-                continue;
+            log_value(index, entry, &mut results);
+            index += 1;
+            if results.len() >= limit {
+                output_logs(manager, options, std::mem::take(&mut results));
+                results.clear();
             }
-        };
+        });
 
-        let artifact_name = "unifiedlogs";
-        if let Err(err) = manager.write_artifact(artifact_name, params, &mut records) {
-            error!("Failed to output remaining unifiedlogs: {err:?}");
-            continue;
+        if let Err(err) = status {
+            warn!("Failed to parse Unified log archive at '{path}': {err:?}");
         }
 
-        // Done with oversize entries for this log set
-        leftover_data.oversize = Vec::new();
+        if !results.is_empty() {
+            output_logs(manager, options, std::mem::take(&mut results));
+        }
+
+        return Ok(());
     }
 
-    Ok(())
-}
-
-fn iterate_logs(
-    mut reader: impl Read,
-    timesync_data: &HashMap<String, TimesyncBoot>,
-    options: &mut ParseOptions,
-    manager: &mut OutputManager,
-    params: &UnifiedLogsOptions,
-    provider: &impl FileProvider,
-    evidence: &str,
-) -> Result<(), MacArtifactError> {
-    let mut buf = Vec::new();
-
-    if let Err(err) = reader.read_to_end(&mut buf) {
-        error!("Failed to read tracev3 file: {err:?}");
-        return Err(MacArtifactError::UnifiedLogs);
-    }
-
-    let log_iterator = UnifiedLogIterator {
-        data: buf,
-        header: Vec::new(),
-        evidence: evidence.to_string(),
-    };
-
-    // Exclude missing data from returned output. Keep separate until we parse all oversize entries.
-    // Then after parsing all logs, go through all missing data and check all parsed oversize entries again
-    let exclude_missing = true;
-
-    for mut chunk in log_iterator {
-        chunk
-            .oversize
-            .append(&mut options.oversize_strings.oversize);
-        let (entries, missing_logs) = build_log(
-            &chunk,
-            provider,
-            &MemoryStringCache::default(),
-            timesync_data,
-            exclude_missing,
-        );
-        options.oversize_strings.oversize = chunk.oversize;
-        if !missing_logs.catalog_data.is_empty()
-            || !missing_logs.header.is_empty()
-            || !missing_logs.oversize.is_empty()
+    let status = visit_live_system(|entry| {
+        let evidence = entry.evidence.display().to_string();
+        if !options.sources.is_empty()
+            && !options.sources.iter().any(|value| evidence.contains(value))
         {
-            // Track possible missing log data due to oversize strings being in another file
-            options.missing.push(missing_logs);
+            return;
         }
-
-        if entries.is_empty() {
-            continue;
+        log_value(index, entry, &mut results);
+        index += 1;
+        if results.len() >= limit {
+            output_logs(manager, options, std::mem::take(&mut results));
+            results.clear();
         }
+    });
 
-        let mut records = match serialize_records_to_stream(entries) {
-            Ok(results) => results,
-            Err(err) => {
-                error!("Failed to serialize unifiedlogs: {err:?}");
-                continue;
-            }
-        };
-
-        let artifact_name = "unifiedlogs";
-        if let Err(err) = manager.write_artifact(artifact_name, params, &mut records) {
-            error!("Failed to output unifiedlogs: {err:?}");
-        }
+    if let Err(err) = status {
+        warn!("Failed to parse Unified log archive: {err:?}");
     }
+
+    if !results.is_empty() {
+        output_logs(manager, options, std::mem::take(&mut results));
+    }
+
     Ok(())
+}
+
+/// Store Unified Log values
+fn log_value(index: usize, entry: &LogEntry<'_, '_>, results: &mut Vec<LogValue>) {
+    let value = LogValue {
+        index,
+        subsystem: entry.subsystem.unwrap_or_default().to_string(),
+        category: entry.category.unwrap_or_default().to_string(),
+        thread_id: entry.thread_id,
+        pid: entry.pid,
+        euid: entry.euid,
+        library: entry.library.unwrap_or_default().to_string(),
+        library_uuid: entry.library_uuid.to_string(),
+        activity_id: entry.activity_id,
+        parent_activity_id: entry.parent_activity_id,
+        timestamp: entry.timestamp().to_string(),
+        time: entry.time,
+        event_type: format!("{:?}", entry.event_type),
+        log_type: format!("{:?}", entry.log_type),
+        process: entry.process.unwrap_or_default().to_string(),
+        process_uuid: entry.process_uuid.to_string(),
+        message: entry.message().to_string(),
+        raw_message: entry.raw_message().to_string(),
+        boot_uuid: entry.boot_uuid.to_string(),
+        timezone_name: entry.timezone_name.to_string(),
+        message_flags: entry
+            .message_flags
+            .iter()
+            .map(|flag| format!("{flag:?}"))
+            .collect(),
+        evidence: entry.evidence.display().to_string(),
+    };
+
+    results.push(value);
+}
+
+/// Output the Unified Log results
+fn output_logs(manager: &mut OutputManager, params: &UnifiedLogsOptions, entries: Vec<LogValue>) {
+    let mut records = match serialize_records_to_stream(entries) {
+        Ok(results) => results,
+        Err(err) => {
+            error!("Failed to serialize unifiedlogs: {err:?}");
+            return;
+        }
+    };
+
+    let artifact_name = "unifiedlogs";
+    if let Err(err) = manager.write_artifact(artifact_name, params, &mut records) {
+        error!("Failed to output unifiedlogs: {err:?}");
+    }
 }
 
 #[cfg(test)]
