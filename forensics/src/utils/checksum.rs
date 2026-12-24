@@ -1,3 +1,21 @@
+/// Calculate Alder-32 checksum
+///
+/// Popular with zlib compressed data
+///
+/// <https://en.wikipedia.org/wiki/Adler-32>
+pub(crate) fn adler32_check(data: &[u8]) -> u32 {
+    let base = 65521;
+    let mut low = 1;
+    let mut high = 0;
+
+    for byte in data {
+        low = (low + u32::from(*byte) % base);
+        high = (high + low) % base;
+    }
+
+    (high << 16) | low
+}
+
 /// Validate data with CRC32C checksum
 ///
 /// <https://wiki.osdev.org/CRC32>
@@ -12,7 +30,7 @@ pub(crate) fn crc32c_check(mut crc: u32, data: &[u8]) -> u32 {
     crc
 }
 
-/// Validate data withc CRC16 checksum
+/// Validate data with CRC16 checksum
 pub(crate) fn crc16_check(mut crc: u16, data: &[u8]) -> u16 {
     for byte in data {
         let index = ((crc ^ *byte as u16) & 0xff) as usize;
@@ -82,7 +100,7 @@ const fn crc16_table() -> [u16; 256] {
 
 #[cfg(test)]
 mod tests {
-    use crate::utils::checksum::{crc16_check, crc32c_check};
+    use crate::utils::checksum::{adler32_check, crc16_check, crc32c_check};
 
     #[test]
     fn test_crc32c_check() {
@@ -92,5 +110,16 @@ mod tests {
     #[test]
     fn test_crc16_check() {
         assert_eq!(crc16_check(0xffff, b"123456789"), 0x4b37);
+    }
+
+    #[test]
+    fn test_adler32_empty() {
+        assert_eq!(adler32_check(b""), 1);
+    }
+
+    #[test]
+    fn test_adler32_vectors() {
+        assert_eq!(adler32_check(b"123456789"), 0x091e01de);
+        assert_eq!(adler32_check(b"Rust is cool!"), 0x216a0499);
     }
 }
