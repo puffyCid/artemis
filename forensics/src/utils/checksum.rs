@@ -1,4 +1,4 @@
-/// Calculate Alder-32 checksum
+/// Calculate Adler-32 checksum
 ///
 /// Popular with zlib compressed data
 ///
@@ -9,7 +9,7 @@ pub(crate) fn adler32_check(data: &[u8]) -> u32 {
     let mut high = 0;
 
     for byte in data {
-        low = (low + u32::from(*byte) % base);
+        low = (low + u32::from(*byte)) % base;
         high = (high + low) % base;
     }
 

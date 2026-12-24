@@ -1,7 +1,7 @@
 use crate::utils::checksum::adler32_check;
 use tracing::warn;
 
-/// Calculate EWF Adler32 checksum value
+/// Calculate EWF Adler-32 checksum value
 ///
 /// Mismatched values generate a warning message
 pub(super) fn ewf_adler32(label: &str, data: &[u8], expected: u32) {
