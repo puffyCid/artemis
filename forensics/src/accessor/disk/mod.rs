@@ -1,3 +1,4 @@
+pub(super) mod ewf;
 pub(crate) mod format;
 pub(crate) mod identify;
 pub(crate) mod inspect;
