@@ -15,8 +15,8 @@ pub(super) struct EwfHeader {
 }
 
 impl EwfHeader {
-    /// Check if the provider EWF header is the first segment
-    pub(super) fn is_first_segment(&self) -> AccessorResult<()> {
+    /// Check if the provided EWF header is the first segment
+    pub(super) fn check_first_segment(&self) -> AccessorResult<()> {
         if self.segment_number != 1 {
             return Err(AccessorError::volume(format!(
                 "EWF source must be the first segment, found segment {}",
@@ -36,7 +36,7 @@ pub(super) fn read_header<R: Read + Seek>(reader: &mut R) -> AccessorResult<EwfH
     parse_header(&data)
 }
 
-/// Parse the EWF header to determine the the segment number
+/// Parse the EWF header to determine the segment number
 fn parse_header(data: &[u8]) -> AccessorResult<EwfHeader> {
     let (input, sig) = nom_u64(data, "EWF header signature is truncated")?;
     is_unsupported(sig)?;
@@ -44,7 +44,7 @@ fn parse_header(data: &[u8]) -> AccessorResult<EwfHeader> {
     // Last validation to reject anything that is not EWF version 1
     let ewf_sig = 0xff0a0d09465645;
     if sig != ewf_sig {
-        return Err(AccessorError::volume("Invalid EWF signatured. Wanted EVF"));
+        return Err(AccessorError::volume("Invalid EWF signature. Wanted EVF"));
     }
 
     let (input, start_fields) = nom_u8(input, "EWF header start of fields is truncated")?;
@@ -115,6 +115,7 @@ mod tests {
     fn ewf_header(segment_number: u16) -> Vec<u8> {
         let mut data = b"EVF\x09\x0d\x0a\xff\x00".to_vec();
         data.push(0x01);
+
         data.extend_from_slice(&segment_number.to_le_bytes());
         data.extend_from_slice(&0_u16.to_le_bytes());
         data
@@ -132,7 +133,7 @@ mod tests {
     fn test_parse_header_segment_one() {
         let header = parse_header(&ewf_header(1)).unwrap();
         assert_eq!(header, EwfHeader { segment_number: 1 });
-        header.is_first_segment().unwrap();
+        header.check_first_segment().unwrap();
     }
 
     #[test]
@@ -140,7 +141,7 @@ mod tests {
         let header = parse_header(&ewf_header(2)).unwrap();
         assert_eq!(header.segment_number, 2);
 
-        let err = header.is_first_segment().unwrap_err();
+        let err = header.check_first_segment().unwrap_err();
         assert!(volume_reason::<()>(Err(err)).contains("first segment"));
     }
 
@@ -157,6 +158,7 @@ mod tests {
             "tests/test_data/disks/ewf/split/ntfs-ftk-split.E01",
         ))
         .unwrap();
+
         let mut second = File::open(fixture(
             "tests/test_data/disks/ewf/split/ntfs-ftk-split.E02",
         ))
@@ -184,6 +186,7 @@ mod tests {
     fn test_parse_header_rejects_encrypted() {
         let mut data = b"ADCRYPT\x00".to_vec();
         data.resize(13, 0);
+
         let err = parse_header(&data).unwrap_err();
         assert!(volume_reason::<EwfHeader>(Err(err)).contains("Encrypted"));
     }
@@ -192,6 +195,7 @@ mod tests {
     fn test_parse_header_rejects_l01() {
         let mut data = b"LVF\x09\x0d\x0a\xff\x00".to_vec();
         data.extend_from_slice(&[0x01, 0x01, 0x00, 0x00, 0x00]);
+
         let err = parse_header(&data).unwrap_err();
         assert!(volume_reason::<EwfHeader>(Err(err)).contains("L01"));
     }
