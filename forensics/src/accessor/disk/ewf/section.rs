@@ -42,6 +42,7 @@ pub(super) enum EwfSectionKind {
 }
 
 impl EwfSectionKind {
+    /// Check if parsed section is last section in segment
     pub(super) fn is_end(&self) -> bool {
         matches!(self, EwfSectionKind::Next | EwfSectionKind::Done)
     }
@@ -54,11 +55,9 @@ pub(super) struct EwfSection {
     pub(super) kind: EwfSectionKind,
     /// Offset of this section descriptor from start of segment file
     pub(super) offset: u64,
-    /// Section in bytes
-    ///
-    /// Should be 76 bytes. However, might be 0 on `Done` or `Next`
+    /// Section size in bytes
     pub(super) size: u64,
-    /// Offset to of the next section from the start of the segment file
+    /// Offset to the next section from the start of the segment file
     pub(super) next_offset: u64,
 }
 
@@ -178,6 +177,7 @@ fn check_section_bounds(section: &EwfSection, file_length: u64) -> AccessorResul
     Ok(())
 }
 
+/// Determine the parsed section type
 fn section_kind(bytes: &[u8]) -> AccessorResult<EwfSectionKind> {
     let name = extract_utf8_string(bytes);
 
