@@ -200,10 +200,9 @@ mod tests {
         utils::checksum::adler32_check,
     };
     use std::{
-        fs::{File, create_dir, create_dir_all, remove_dir_all},
+        fs::{File, create_dir_all},
         io::Write,
         path::{Path, PathBuf},
-        time::{SystemTime, UNIX_EPOCH},
     };
 
     fn fixture(relative: &str) -> PathBuf {
