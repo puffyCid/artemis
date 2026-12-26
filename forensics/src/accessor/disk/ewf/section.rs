@@ -55,7 +55,7 @@ pub(super) struct EwfSection {
     pub(super) kind: EwfSectionKind,
     /// Offset of this section descriptor from start of segment file
     pub(super) offset: u64,
-    /// Section size in bytes
+    /// Section size in bytes. Includes the parsed section descriptor
     pub(super) size: u64,
     /// Offset to the next section from the start of the segment file
     pub(super) next_offset: u64,
@@ -164,6 +164,7 @@ fn check_section_bounds(section: &EwfSection, file_length: u64) -> AccessorResul
         return Ok(());
     }
 
+    // Make sure the next offset does not trigger a recursive loop
     if section.next_offset < descriptor_end {
         return Err(AccessorError::volume("EWF section chain does not advance"));
     }
@@ -270,6 +271,7 @@ mod tests {
                 EwfSectionKind::Done,
             ]
         );
+
         assert_eq!(sections[0].offset, 13);
         assert_eq!(sections[0].next_offset, 342);
         assert_eq!(sections.last().unwrap().size, 0);
@@ -282,10 +284,12 @@ mod tests {
             "tests/test_data/disks/ewf/split/ntfs-ftk-split.E01",
         ))
         .unwrap();
+
         let mut second = File::open(fixture(
             "tests/test_data/disks/ewf/split/ntfs-ftk-split.E02",
         ))
         .unwrap();
+
         let mut last = File::open(fixture(
             "tests/test_data/disks/ewf/split/ntfs-ftk-split.E05",
         ))
@@ -298,6 +302,7 @@ mod tests {
         assert_eq!(first_sections.last().unwrap().kind, EwfSectionKind::Next);
         assert_eq!(first_sections.last().unwrap().size, 76);
         assert_eq!(second_sections[0].kind, EwfSectionKind::Data);
+
         assert_eq!(second_sections.last().unwrap().kind, EwfSectionKind::Next);
         assert_eq!(
             kinds(&last_sections),
@@ -311,6 +316,7 @@ mod tests {
                 EwfSectionKind::Done,
             ]
         );
+
         assert_eq!(last_sections.last().unwrap().size, 76);
         assert!(second_sections.last().unwrap().kind.is_end());
     }
