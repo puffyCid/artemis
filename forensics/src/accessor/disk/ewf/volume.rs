@@ -170,14 +170,14 @@ fn read_section_volume(segment: &EwfSegment, kind: EwfSectionKind) -> AccessorRe
             ))
         })?;
 
-    let body_length = section_body_length(section)?;
+    let body_length = section.body_length()?;
     // Interestingly it looks like the "official" spec states the volume section length is 94 bytes?
     // Per: https://github.com/libyal/libewf/blob/main/documentation/Expert%20Witness%20Compression%20Format%20(EWF).asciidoc#351-ewf-specification
 
     // But its actually 1052 bytes
     // Per: https://github.com/libyal/libewf/blob/main/documentation/Expert%20Witness%20Compression%20Format%20(EWF).asciidoc#353-ftk-imager-encase-1-to-7-and-linen-5-to-7-ewf-e01
     let volume_length = 1052;
-    if body_length != volume_length {
+    if body_length != volume_length as u64 {
         return Err(AccessorError::volume(format!(
             "EWF volume section in {} is {body_length} bytes. Wanted {volume_length}",
             segment.path.display()
@@ -188,12 +188,7 @@ fn read_section_volume(segment: &EwfSegment, kind: EwfSectionKind) -> AccessorRe
         File::open(&segment.path).map_err(|err| AccessorError::io_path(&segment.path, err))?;
 
     let descriptor_length = 76;
-    let body_offset = section
-        .offset
-        .checked_add(descriptor_length)
-        .ok_or_else(|| AccessorError::volume("EWF volume offset overflow"))?;
-
-    let body = read_at(&mut file, body_offset, volume_length)?;
+    let body = read_at(&mut file, section.body_offset()?, volume_length)?;
 
     parse_volume(&body)
 }
@@ -245,23 +240,6 @@ fn parse_volume(data: &[u8]) -> AccessorResult<EwfVolume> {
     check_volume(&volume)?;
 
     Ok(volume)
-}
-
-/// Return the volume section body data
-fn section_body_length(section: &EwfSection) -> AccessorResult<usize> {
-    let descriptor_length = 76;
-    let body_length = if section.size == 0 {
-        section
-            .next_offset
-            .checked_sub(section.offset)
-            .and_then(|span| span.checked_sub(descriptor_length))
-    } else {
-        section.size.checked_sub(descriptor_length)
-    }
-    .ok_or_else(|| AccessorError::volume("EWF volume section size is invalid"))?;
-
-    usize::try_from(body_length)
-        .map_err(|_| AccessorError::volume("EWF volume section size does not fit in usize"))
 }
 
 /// Check volume values required to read the disk
@@ -465,5 +443,15 @@ mod tests {
 
         let err = check_same_volume(&volume, &data, 2).unwrap_err();
         assert!(volume_reason::<()>(Err(err)).contains("does not match"));
+    }
+
+    #[test]
+    fn test_check_same_volume_rejects_set_id_mismatch() {
+        let volume = parse_volume(&volume_body("tests/test_data/disks/ewf/test.E01", 964)).unwrap();
+        let mut data = volume.clone();
+        data.set_id[0] ^= 0xff;
+
+        let err = check_same_volume(&volume, &data, 2).unwrap_err();
+        assert!(volume_reason::<()>(Err(err)).contains("set ID"));
     }
 }

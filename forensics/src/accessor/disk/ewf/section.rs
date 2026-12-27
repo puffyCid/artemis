@@ -1,3 +1,5 @@
+use rusqlite::ffi::SQLITE_LIMIT_FUNCTION_ARG;
+
 use crate::{
     accessor::{
         disk::{ewf::checksum::ewf_adler32, inspect::read_at},
@@ -59,6 +61,32 @@ pub(super) struct EwfSection {
     pub(super) size: u64,
     /// Offset to the next section from the start of the segment file
     pub(super) next_offset: u64,
+}
+
+impl EwfSection {
+    /// Return the offset to the section data that follows the descriptor
+    pub(super) fn body_offset(&self) -> AccessorResult<u64> {
+        let descriptor_length = 76;
+        self.offset
+            .checked_add(descriptor_length)
+            .ok_or_else(|| AccessorError::volume("EWF section offset overflow"))
+    }
+
+    /// Return the size of the section data. Excludes the descriptor
+    pub(super) fn body_length(&self) -> AccessorResult<u64> {
+        let descriptor_length = 76;
+        let body_length = if self.size == 0 {
+            self.next_offset
+                .checked_sub(self.offset)
+                .and_then(|span| span.checked_sub(descriptor_length))
+        } else {
+            self.size.checked_sub(descriptor_length)
+        };
+
+        body_length.ok_or_else(|| {
+            AccessorError::volume(format!("EWF {:?} section size is invalid", self.kind))
+        })
+    }
 }
 
 /// Read and walk all sections in a segment file
