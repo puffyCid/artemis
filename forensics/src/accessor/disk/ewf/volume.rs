@@ -32,7 +32,9 @@ pub(super) struct EwfVolume {
     pub(super) media_flags: u8,
     /// Compression level used by the imaging tool
     pub(super) compression: u8,
-    /// Segment ID. Should be a UUID
+    /// Shared segment ID. Should be a UUID
+    ///
+    /// All split EWF files should have the same UUID value
     pub(super) set_id: [u8; 16],
 }
 
@@ -90,7 +92,7 @@ impl EwfVolume {
             .ok_or_else(|| AccessorError::volume("EWF media size overflow"))
     }
 
-    /// Return the UUID for the segment
+    /// Return the shared UUID for the segments
     pub(super) fn set_uuid(&self) -> Uuid {
         Uuid::from_bytes(self.set_id)
     }
@@ -328,6 +330,12 @@ fn check_same_volume(
         )));
     }
 
+    if volume.set_id != data.set_id {
+        return Err(AccessorError::volume(format!(
+            "EWF data set ID in segment {segment_number} does not match the volume set ID"
+        )));
+    }
+
     Ok(())
 }
 
@@ -379,6 +387,10 @@ mod tests {
         assert_eq!(volume.image_size().unwrap(), 1000000000);
         assert_eq!(volume.compression, 2);
         assert_eq!(volume.compression_level(), CompressionLevel::Best);
+        assert_eq!(
+            volume.set_uuid().to_string(),
+            "e074d1e8-13a9-4864-9902-a8c00a39569e"
+        );
     }
 
     #[test]
