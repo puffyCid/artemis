@@ -39,7 +39,7 @@ pub(super) struct EwfVolume {
 /// EWF media flags
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(super) enum MediaFlags {
-    /// EWF is a image file
+    /// EWF is an image file
     ImageFile,
     /// EWF is a physical device
     PhysicalDevice,
@@ -91,7 +91,7 @@ impl EwfVolume {
     }
 
     /// Return the UUID for the segment
-    pub(super) fn segment_id(&self) -> Uuid {
+    pub(super) fn set_uuid(&self) -> Uuid {
         Uuid::from_bytes(self.set_id)
     }
 
@@ -154,7 +154,7 @@ pub(super) fn read_volume(segments: &[EwfSegment]) -> AccessorResult<EwfVolume> 
     Ok(volume)
 }
 
-/// Read and parsed the EWF volume section
+/// Read and parse the EWF volume section
 fn read_section_volume(segment: &EwfSegment, kind: EwfSectionKind) -> AccessorResult<EwfVolume> {
     let section = segment
         .sections
@@ -198,6 +198,10 @@ fn read_section_volume(segment: &EwfSegment, kind: EwfSectionKind) -> AccessorRe
 
 /// Parse the EWF volume section data
 fn parse_volume(data: &[u8]) -> AccessorResult<EwfVolume> {
+    let volume_length = 1052;
+    if data.len() < volume_length {
+        return Err(AccessorError::volume("EWF volume section is truncated"));
+    }
     let (input, media_type) = nom_u8(data, "EWF volume media type is truncated")?;
     let (input, _reserved) = nom_take(input, 3_u8, "EWF volume reserved bytes are truncated")?;
     let (input, chunk_count) = nom_u32(input, "EWF volume chunk count is truncated")?;
@@ -212,7 +216,7 @@ fn parse_volume(data: &[u8]) -> AccessorResult<EwfVolume> {
     let (input, compression) = nom_u8(input, "EWF volume compression level is truncated")?;
     let (input, _padding) = nom_take(
         input,
-        10_u8,
+        11_u8,
         "EWF volume set identifier padding is truncated",
     )?;
 
@@ -220,7 +224,7 @@ fn parse_volume(data: &[u8]) -> AccessorResult<EwfVolume> {
     // Safe since we validate the data is at least 1052 bytes
     let (_, checksum) = nom_u32(&data[1048..], "EWF volume checksum is truncated")?;
 
-    ewf_adler32("EWF volume section", &data[1048..], checksum);
+    ewf_adler32("EWF volume section", &data[..1048], checksum);
 
     let mut set_id = [0_u8; 16];
     set_id.copy_from_slice(set_id_bytes);
@@ -394,7 +398,7 @@ mod tests {
         assert_eq!(volume.compression, 0);
         assert_eq!(volume.set_id, [0_u8; 16]);
         assert_eq!(
-            volume.segment_id().to_string(),
+            volume.set_uuid().to_string(),
             "00000000-0000-0000-0000-000000000000"
         );
         assert_eq!(volume.media_type(), MediaType::Fixed);
