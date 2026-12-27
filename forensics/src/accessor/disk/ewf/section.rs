@@ -1,5 +1,3 @@
-use rusqlite::ffi::SQLITE_LIMIT_FUNCTION_ARG;
-
 use crate::{
     accessor::{
         disk::{ewf::checksum::ewf_adler32, inspect::read_at},

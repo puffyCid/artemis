@@ -1,11 +1,7 @@
 use crate::{
     accessor::{
         disk::{
-            ewf::{
-                checksum::ewf_adler32,
-                section::{EwfSection, EwfSectionKind},
-                segments::EwfSegment,
-            },
+            ewf::{checksum::ewf_adler32, section::EwfSectionKind, segments::EwfSegment},
             inspect::read_at,
         },
         error::{AccessorError, AccessorResult},
@@ -187,7 +183,6 @@ fn read_section_volume(segment: &EwfSegment, kind: EwfSectionKind) -> AccessorRe
     let mut file =
         File::open(&segment.path).map_err(|err| AccessorError::io_path(&segment.path, err))?;
 
-    let descriptor_length = 76;
     let body = read_at(&mut file, section.body_offset()?, volume_length)?;
 
     parse_volume(&body)

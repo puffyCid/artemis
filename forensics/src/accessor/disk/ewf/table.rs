@@ -44,6 +44,7 @@ struct TableHeader {
     base_offset: u64,
 }
 
+/// Read the EWF table for the segment file
 pub(super) fn read_segment_tables(segment: &EwfSegment) -> AccessorResult<Vec<EwfTable>> {
     let mut file =
         File::open(&segment.path).map_err(|err| AccessorError::io_path(&segment.path, err))?;
@@ -51,6 +52,7 @@ pub(super) fn read_segment_tables(segment: &EwfSegment) -> AccessorResult<Vec<Ew
     read_tables(&mut file, &segment.sections)
 }
 
+/// Read the EWF table data
 fn read_tables<R: Read + Seek>(
     reader: &mut R,
     sections: &[EwfSection],
@@ -71,7 +73,7 @@ fn read_tables<R: Read + Seek>(
                     return Err(err);
                 };
                 warn!(
-                    "Could not read EWF Table section at offset {}: {err:?}. Trying table2 backup",
+                    "Could not read EWF Table section at offset {}: {err}. Trying table2 backup",
                     section.offset
                 );
                 read_table(reader, backup)?
