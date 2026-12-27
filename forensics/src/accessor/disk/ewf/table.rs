@@ -21,7 +21,7 @@ use tracing::warn;
 /// Single entry from the EWF table
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct EwfTableEntry {
-    /// Offset to the table entry value from start of the file
+    /// Offset to the guest data from start of the file
     pub(super) offset: u64,
     /// If the entry data is compressed
     pub(super) compressed: bool,
