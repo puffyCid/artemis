@@ -25,13 +25,13 @@ pub(super) fn read_chunk<R: Read + Seek>(
     reader: &mut R,
     location: &ChunkLocation,
 ) -> AccessorResult<Vec<u8>> {
-    let chunksum_length = 4;
+    let cheksum_length = 4;
     let read_length = if location.compressed {
         location
             .stored_size
             .min(max_compressed_size(location.guest_size))
     } else {
-        let raw_length = location.guest_size + chunksum_length;
+        let raw_length = location.guest_size + cheksum_length;
         if location.stored_size < raw_length {
             return Err(AccessorError::volume(format!(
                 "EWF uncompressed chunk at offset {} is {} bytes. Wanted {raw_length}",

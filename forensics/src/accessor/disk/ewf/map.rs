@@ -212,7 +212,7 @@ fn segment_runs<R: Read + Seek>(
         // Find the sectors section from the segment file
         // Should appear prior to the table section
         // We search backwards looking for Table and Table2
-        // The section right before Table should be the sectors section
+        // The sector section should appear before the table sections
         let sectors = sections[..index]
             .iter()
             .rev()

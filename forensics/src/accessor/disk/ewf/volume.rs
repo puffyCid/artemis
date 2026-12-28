@@ -282,7 +282,7 @@ fn check_volume(volume: &EwfVolume) -> AccessorResult<()> {
     }
 
     // Max chunk size allocation we support is 64 MB
-    // 16 MB is the typical default
+    // 16 MB should be the largest size supported by EWF
     let max_chunk_size = 64 * 1024 * 1024;
     let chunk_size = volume.chunk_size()?;
     if chunk_size > max_chunk_size {
