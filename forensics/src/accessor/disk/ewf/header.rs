@@ -16,7 +16,7 @@ pub(super) struct EwfHeader {
 
 impl EwfHeader {
     /// Check if the provided EWF header is the first segment
-    pub(super) fn check_first_segment(&self) -> AccessorResult<()> {
+    pub(super) fn check_first_segment(self) -> AccessorResult<()> {
         if self.segment_number != 1 {
             return Err(AccessorError::volume(format!(
                 "EWF source must be the first segment, found segment {}",

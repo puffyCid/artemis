@@ -130,7 +130,7 @@ pub(super) fn read_sections<R: Read + Seek>(reader: &mut R) -> AccessorResult<Ve
         offset = next_offset;
     }
 
-    return Ok(sections);
+    Ok(sections)
 }
 
 /// Parse the section descriptor data

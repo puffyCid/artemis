@@ -85,11 +85,6 @@ fn read_table_section<R: Read + Seek>(
     section: &EwfSection,
 ) -> AccessorResult<EwfTable> {
     let header = read_table_header(reader, section)?;
-    if header.entry_count == 0 {
-        return Err(AccessorError::volume(
-            "EWF table section contains no entries",
-        ));
-    }
 
     let header_length = 24;
     let footer_length = 4;
@@ -104,8 +99,9 @@ fn read_table_section<R: Read + Seek>(
         )));
     }
 
-    let read_length = usize::try_from(entries_length + footer_length)
-        .map_err(|_| AccessorError::volume("EWF table size does not fit in usize"))?;
+    let read_length = usize::try_from(entries_length + footer_length).map_err(|err| {
+        AccessorError::volume(format!("EWF table size does not fit in usize: {err}"))
+    })?;
 
     let data = read_at(reader, body_offset + header_length, read_length)?;
     // Safe to split since the read_length is always at least the size of the footer_length
@@ -296,7 +292,7 @@ mod tests {
 
         let mut counts = Vec::new();
         for segment in &segments {
-            let table = segment_table(&segment);
+            let table = segment_table(segment);
 
             assert_eq!(table.base_offset, 0);
             assert!(table.entries.iter().all(|entry| !entry.compressed));

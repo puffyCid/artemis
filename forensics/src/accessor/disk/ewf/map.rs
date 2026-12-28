@@ -1,10 +1,3 @@
-use std::{
-    fs::File,
-    io::{Read, Seek},
-};
-
-use tracing::warn;
-
 use crate::accessor::{
     disk::ewf::{
         section::{EwfSection, EwfSectionKind},
@@ -14,10 +7,15 @@ use crate::accessor::{
     },
     error::{AccessorError, AccessorResult},
 };
+use std::{
+    fs::File,
+    io::{Read, Seek},
+};
+use tracing::warn;
 
 /// Parse EWF table section entry values. Points to guest data chunks
 ///
-/// Each EWF table entry points to a collection of data chunks
+/// Each EWF table entry points to a data chunk
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ChunkRun {
     /// Index in the segment list
@@ -27,9 +25,9 @@ pub(super) struct ChunkRun {
     /// Number of entries in the table
     pub(super) chunk_count: u32,
     /// Table section to load entries
-    pub(super) table: EwfSection,
+    table: EwfSection,
     /// Optional table2 section to use if the primary table is corrupt
-    pub(super) backup: Option<EwfSection>,
+    backup: Option<EwfSection>,
     /// Start of the chunk data in the sectors section
     pub(super) data_start: u64,
     /// End of the chunk data in the sectors section
@@ -40,15 +38,15 @@ pub(super) struct ChunkRun {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ChunkLocation {
     /// Index in the segment list
-    segment: usize,
-    /// Offset to the chunk data from the start of the image file
-    offset: u64,
+    pub(super) segment: usize,
+    /// Offset to the chunk data from the start of the file
+    pub(super) offset: u64,
     /// Bytes stored in the segment file
-    stored_size: u64,
+    pub(super) stored_size: u64,
     /// Bytes of guest data after decompressing the data
-    guest_size: u64,
+    pub(super) guest_size: u64,
     /// If the chunk is compressed with zlib
-    compressed: bool,
+    pub(super) compressed: bool,
 }
 
 /// Map guest data to EWF table sections across all segment files
@@ -60,7 +58,7 @@ pub(super) struct EwfChunkMap {
     runs: Vec<ChunkRun>,
     /// Total number of chunks
     chunk_count: u64,
-    /// Total size of the chunk data
+    /// Total size of one chunk
     chunk_size: u64,
     /// Total size of the disk image
     image_size: u64,
@@ -211,6 +209,8 @@ fn segment_runs<R: Read + Seek>(
             continue;
         }
 
+        // Find the sectors section from the segment file
+        // Should appear prior to the table section
         let sectors = sections[..index]
             .iter()
             .rev()
