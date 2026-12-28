@@ -13,7 +13,7 @@ use std::{
 };
 use tracing::warn;
 
-/// Parse EWF table section entry values. Points to guest data chunks
+/// Parsed EWF table section entry values. Points to guest data chunks
 ///
 /// Each EWF table entry points to a data chunk
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,6 +211,8 @@ fn segment_runs<R: Read + Seek>(
 
         // Find the sectors section from the segment file
         // Should appear prior to the table section
+        // We search backwards looking for Table and Table2
+        // The section right before Table should be the sectors section
         let sectors = sections[..index]
             .iter()
             .rev()

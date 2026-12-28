@@ -1,4 +1,5 @@
 mod checksum;
+mod chunk;
 mod header;
 mod map;
 mod section;

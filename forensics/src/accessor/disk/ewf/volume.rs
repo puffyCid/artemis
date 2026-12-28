@@ -281,7 +281,15 @@ fn check_volume(volume: &EwfVolume) -> AccessorResult<()> {
         )));
     }
 
-    volume.chunk_size()?;
+    // Max chunk size allocation we support is 64 MB
+    // 16 MB is the typical default
+    let max_chunk_size = 64 * 1024 * 1024;
+    let chunk_size = volume.chunk_size()?;
+    if chunk_size > max_chunk_size {
+        return Err(AccessorError::volume(format!(
+            "EWF chunk size {chunk_size} is larger than the supported maximum {max_chunk_size}"
+        )));
+    }
     volume.image_size()?;
 
     Ok(())
@@ -319,7 +327,7 @@ mod tests {
         disk::{
             ewf::{
                 segments::discover_segments,
-                volume::{CompressionLevel, MediaFlags, MediaType},
+                volume::{CompressionLevel, MediaFlags, MediaType, check_volume},
             },
             inspect::read_at,
         },
@@ -448,5 +456,17 @@ mod tests {
 
         let err = check_same_volume(&volume, &data, 2).unwrap_err();
         assert!(volume_reason::<()>(Err(err)).contains("set ID"));
+    }
+
+    #[test]
+    fn test_check_volume_rejects_huge_chunk() {
+        let mut volume =
+            parse_volume(&volume_body("tests/test_data/disks/ewf/test.E01", 964)).unwrap();
+        volume.sectors_per_chunk = 262144;
+        volume.sector_count = 262144;
+        volume.chunk_count = 1;
+
+        let err = check_volume(&volume).unwrap_err();
+        assert!(volume_reason::<()>(Err(err)).contains("supported maximum"));
     }
 }
