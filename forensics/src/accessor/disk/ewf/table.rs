@@ -1,21 +1,14 @@
 use crate::{
     accessor::{
         disk::{
-            ewf::{
-                checksum::ewf_adler32,
-                section::{EwfSection, EwfSectionKind},
-                segments::EwfSegment,
-            },
+            ewf::{checksum::ewf_adler32, section::EwfSection},
             inspect::read_at,
         },
         error::{AccessorError, AccessorResult},
     },
     utils::nom_helper::{nom_take, nom_u32, nom_u64},
 };
-use std::{
-    fs::File,
-    io::{Read, Seek},
-};
+use std::io::{Read, Seek};
 use tracing::warn;
 
 /// Single entry from the EWF table
@@ -37,73 +30,71 @@ pub(super) struct EwfTable {
 }
 
 /// Parsed EWF table header
-struct TableHeader {
+pub(super) struct TableHeader {
     /// Number of table entries
-    entry_count: u32,
+    pub(super) entry_count: u32,
     /// Adjustment for the `EwfTableEntry` offset
-    base_offset: u64,
+    pub(super) base_offset: u64,
 }
 
-/// Read the EWF table for the segment file
-pub(super) fn read_segment_tables(segment: &EwfSegment) -> AccessorResult<Vec<EwfTable>> {
-    let mut file =
-        File::open(&segment.path).map_err(|err| AccessorError::io_path(&segment.path, err))?;
-
-    read_tables(&mut file, &segment.sections)
-}
-
-/// Read the EWF table data
-fn read_tables<R: Read + Seek>(
+/// Read the EWF table for the provided section. Can provide optional backup table2 section
+pub(super) fn read_table<R: Read + Seek>(
     reader: &mut R,
-    sections: &[EwfSection],
-) -> AccessorResult<Vec<EwfTable>> {
-    let mut tables = Vec::new();
-    for (index, section) in sections.iter().enumerate() {
-        if section.kind != EwfSectionKind::Table {
-            continue;
+    table: &EwfSection,
+    backup_opt: Option<&EwfSection>,
+) -> AccessorResult<EwfTable> {
+    match read_table_section(reader, table) {
+        Ok(result) => Ok(result),
+        Err(err) => {
+            let Some(backup) = backup_opt else {
+                return Err(err);
+            };
+            warn!(
+                "Could not read EWF Table section at offset {}: {err}. Trying table2 backup",
+                table.offset
+            );
+            read_table_section(reader, backup)
         }
-
-        let table = match read_table(reader, section) {
-            Ok(result) => result,
-            Err(err) => {
-                let backup_opt = sections
-                    .get(index + 1)
-                    .filter(|next| next.kind == EwfSectionKind::Table2);
-                let Some(backup) = backup_opt else {
-                    return Err(err);
-                };
-                warn!(
-                    "Could not read EWF Table section at offset {}: {err}. Trying table2 backup",
-                    section.offset
-                );
-                read_table(reader, backup)?
-            }
-        };
-
-        tables.push(table)
     }
-
-    Ok(tables)
 }
 
-/// Read and parse the EWF table (or table2) section
-fn read_table<R: Read + Seek>(reader: &mut R, section: &EwfSection) -> AccessorResult<EwfTable> {
+/// Read and parse the EWF table section header
+pub(super) fn read_table_header<R: Read + Seek>(
+    reader: &mut R,
+    section: &EwfSection,
+) -> AccessorResult<TableHeader> {
     let header_length = 24;
-    let footer_length = 4;
-
-    let body_offset = section.body_offset()?;
-    let body_length = section.body_length()?;
-    if body_length < header_length {
+    if section.body_length()? < header_length {
         return Err(AccessorError::volume("EWF table section is truncated"));
     }
 
-    let header_data = read_at(reader, body_offset, header_length as usize)?;
+    let header_data = read_at(reader, section.body_offset()?, header_length as usize)?;
     let header = parse_table_header(&header_data)?;
     if header.entry_count == 0 {
         return Err(AccessorError::volume(
             "EWF table section contains no entries",
         ));
     }
+
+    Ok(header)
+}
+
+/// Read and parse the EWF table (or table2) section
+fn read_table_section<R: Read + Seek>(
+    reader: &mut R,
+    section: &EwfSection,
+) -> AccessorResult<EwfTable> {
+    let header = read_table_header(reader, section)?;
+    if header.entry_count == 0 {
+        return Err(AccessorError::volume(
+            "EWF table section contains no entries",
+        ));
+    }
+
+    let header_length = 24;
+    let footer_length = 4;
+    let body_offset = section.body_offset()?;
+    let body_length = section.body_length()?;
 
     let entries_length = header.entry_count as u64 * 4;
     if header_length + entries_length + footer_length > body_length {
@@ -188,12 +179,15 @@ fn parse_table_entries(data: &[u8], base_offset: u64) -> AccessorResult<Vec<EwfT
 
 #[cfg(test)]
 mod tests {
-    use super::{EwfTableEntry, parse_table_entries, read_segment_tables, read_table, read_tables};
+    use super::{
+        EwfTable, EwfTableEntry, parse_table_entries, read_table, read_table_header,
+        read_table_section,
+    };
     use crate::{
         accessor::{
             disk::ewf::{
                 section::{EwfSection, EwfSectionKind},
-                segments::discover_segments,
+                segments::{EwfSegment, discover_segments},
             },
             error::AccessorError,
         },
@@ -241,7 +235,6 @@ mod tests {
         }
     }
 
-    /// Lay out table bodies back to back, each with a blank 76 byte descriptor
     fn tables_reader(bodies: &[(EwfSectionKind, Vec<u8>)]) -> (Cursor<Vec<u8>>, Vec<EwfSection>) {
         let mut data = Vec::new();
         let mut sections = Vec::new();
@@ -258,13 +251,22 @@ mod tests {
         (Cursor::new(data), sections)
     }
 
+    fn segment_table(segment: &EwfSegment) -> EwfTable {
+        let mut file = File::open(&segment.path).unwrap();
+        let section = segment
+            .sections
+            .iter()
+            .find(|section| section.kind == EwfSectionKind::Table)
+            .unwrap();
+
+        read_table_section(&mut file, section).unwrap()
+    }
+
     #[test]
     fn test_read_ewfacquire_tables() {
         let segments = discover_segments(&fixture("tests/test_data/disks/ewf/test.E01")).unwrap();
-        let tables = read_segment_tables(&segments[0]).unwrap();
+        let table = segment_table(&segments[0]);
 
-        assert_eq!(tables.len(), 1);
-        let table = &tables[0];
         assert_eq!(table.base_offset, 2016);
         assert_eq!(table.entries.len(), 30518);
         assert_eq!(
@@ -294,21 +296,18 @@ mod tests {
 
         let mut counts = Vec::new();
         for segment in &segments {
-            let tables = read_segment_tables(segment).unwrap();
-            assert_eq!(tables.len(), 1);
+            let table = segment_table(&segment);
 
-            assert_eq!(tables[0].base_offset, 0);
-            assert!(tables[0].entries.iter().all(|entry| !entry.compressed));
-            counts.push(tables[0].entries.len());
+            assert_eq!(table.base_offset, 0);
+            assert!(table.entries.iter().all(|entry| !entry.compressed));
+            counts.push(table.entries.len());
         }
 
         assert_eq!(counts, vec![58, 58, 58, 58, 13]);
         assert_eq!(counts.iter().sum::<usize>(), 245);
 
-        let first = read_segment_tables(&segments[0]).unwrap();
-        let second = read_segment_tables(&segments[1]).unwrap();
-        assert_eq!(first[0].entries[0].offset, 1783);
-        assert_eq!(second[0].entries[0].offset, 1217);
+        assert_eq!(segment_table(&segments[0]).entries[0].offset, 1783);
+        assert_eq!(segment_table(&segments[1]).entries[0].offset, 1217);
     }
 
     #[test]
@@ -324,8 +323,8 @@ mod tests {
                 .unwrap()
         };
 
-        let table = read_table(&mut file, find(EwfSectionKind::Table)).unwrap();
-        let table2 = read_table(&mut file, find(EwfSectionKind::Table2)).unwrap();
+        let table = read_table_section(&mut file, find(EwfSectionKind::Table)).unwrap();
+        let table2 = read_table_section(&mut file, find(EwfSectionKind::Table2)).unwrap();
         assert_eq!(table, table2);
     }
 
@@ -337,7 +336,7 @@ mod tests {
         body[last] ^= 0xff;
         let (mut reader, sections) = tables_reader(&[(EwfSectionKind::Table, body)]);
 
-        let table = read_table(&mut reader, &sections[0]).unwrap();
+        let table = read_table_section(&mut reader, &sections[0]).unwrap();
         assert_eq!(table.entries.len(), 2);
     }
 
@@ -345,7 +344,7 @@ mod tests {
     fn test_read_table_zero_entries() {
         let (mut reader, sections) = tables_reader(&[(EwfSectionKind::Table, table_body(0, &[]))]);
 
-        let err = read_table(&mut reader, &sections[0]).unwrap_err();
+        let err = read_table_section(&mut reader, &sections[0]).unwrap_err();
         assert!(volume_reason::<super::EwfTable>(Err(err)).contains("no entries"));
     }
 
@@ -355,7 +354,7 @@ mod tests {
         body.truncate(24);
         let (mut reader, sections) = tables_reader(&[(EwfSectionKind::Table, body)]);
 
-        let err = read_table(&mut reader, &sections[0]).unwrap_err();
+        let err = read_table_section(&mut reader, &sections[0]).unwrap_err();
         assert!(volume_reason::<super::EwfTable>(Err(err)).contains("exceeds"));
     }
 
@@ -363,7 +362,7 @@ mod tests {
     fn test_read_table_truncated() {
         let (mut reader, sections) = tables_reader(&[(EwfSectionKind::Table, vec![0_u8; 10])]);
 
-        let err = read_table(&mut reader, &sections[0]).unwrap_err();
+        let err = read_table_section(&mut reader, &sections[0]).unwrap_err();
         assert!(volume_reason::<super::EwfTable>(Err(err)).contains("truncated"));
     }
 
@@ -400,22 +399,36 @@ mod tests {
     }
 
     #[test]
-    fn test_read_tables_falls_back_to_table2() {
+    fn test_read_table_with_backup_falls_back_to_table2() {
         let (mut reader, sections) = tables_reader(&[
             (EwfSectionKind::Table, table_body(0, &[])),
             (EwfSectionKind::Table2, table_body(0, &[100, 200])),
         ]);
 
-        let tables = read_tables(&mut reader, &sections).unwrap();
-        assert_eq!(tables.len(), 1);
-        assert_eq!(tables[0].entries[1].offset, 200);
+        let table = read_table(&mut reader, &sections[0], Some(&sections[1])).unwrap();
+        assert_eq!(table.entries[1].offset, 200);
     }
 
     #[test]
-    fn test_read_tables_without_table2_errors() {
+    fn test_read_table_with_backup_without_table2_errors() {
         let (mut reader, sections) = tables_reader(&[(EwfSectionKind::Table, table_body(0, &[]))]);
 
-        let err = read_tables(&mut reader, &sections).unwrap_err();
-        assert!(volume_reason::<Vec<super::EwfTable>>(Err(err)).contains("no entries"));
+        let err = read_table(&mut reader, &sections[0], None).unwrap_err();
+        assert!(volume_reason::<EwfTable>(Err(err)).contains("no entries"));
+    }
+
+    #[test]
+    fn test_read_table_header_only() {
+        let segments = discover_segments(&fixture("tests/test_data/disks/ewf/test.E01")).unwrap();
+        let mut file = File::open(&segments[0].path).unwrap();
+        let section = segments[0]
+            .sections
+            .iter()
+            .find(|section| section.kind == EwfSectionKind::Table)
+            .unwrap();
+
+        let header = read_table_header(&mut file, section).unwrap();
+        assert_eq!(header.entry_count, 30518);
+        assert_eq!(header.base_offset, 2016);
     }
 }
