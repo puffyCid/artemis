@@ -1,6 +1,7 @@
 mod checksum;
 mod chunk;
 mod header;
+mod image;
 mod map;
 mod reader;
 mod section;

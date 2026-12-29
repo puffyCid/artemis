@@ -16,9 +16,9 @@ use std::{
     path::Path,
 };
 
-/// Reader for the guest disk inside an EWF disk iamge
+/// Reader for the guest disk inside an EWF disk image
 #[derive(Debug)]
-pub(super) struct EwfReader {
+pub(crate) struct EwfReader {
     /// Segment files that make up the EWF image
     segments: Vec<EwfSegment>,
     /// Map guest chunks to segment files
@@ -174,6 +174,7 @@ impl EwfReader {
             ));
         }
 
+        // Copy bytes from the decoded chunk into the provided buffer
         buf[..bytes].copy_from_slice(&decoded.bytes[offset_in_chunk..offset_in_chunk + bytes]);
 
         self.position = self
@@ -347,6 +348,7 @@ mod tests {
 
         let mbr = read_at_guest(&mut reader, 0, 512);
         assert_eq!(mbr[510..512], [0x55, 0xaa]);
+        assert_eq!(reader.position(), 512);
     }
 
     #[test]
