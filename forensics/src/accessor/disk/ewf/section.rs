@@ -211,7 +211,9 @@ fn section_kind(bytes: &[u8]) -> AccessorResult<EwfSectionKind> {
     match name.as_str() {
         "header" => Ok(EwfSectionKind::Header),
         "header2" => Ok(EwfSectionKind::Header2),
-        "volume" => Ok(EwfSectionKind::Volume),
+        // https://github.com/libyal/libewf/blob/main/documentation/Expert%20Witness%20Compression%20Format%20(EWF).asciidoc#36-disk-section
+        // disk and volume sections seem to be the same. Though disk section is not mentioned in the EWF spec
+        "volume" | "disk" => Ok(EwfSectionKind::Volume),
         "data" => Ok(EwfSectionKind::Data),
         "sectors" => Ok(EwfSectionKind::Sectors),
         "table" => Ok(EwfSectionKind::Table),

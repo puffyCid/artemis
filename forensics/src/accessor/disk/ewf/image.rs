@@ -119,6 +119,7 @@ mod tests {
 
         assert_eq!(end, 8000000);
         assert_eq!(reader.image_size(), 8000000);
+        assert_eq!(image.format(), DiskFormat::Ewf);
     }
 
     #[test]

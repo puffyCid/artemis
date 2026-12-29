@@ -54,6 +54,7 @@ pub(crate) struct DiskSource {
 }
 
 /// Layout of a disk image source
+#[derive(Debug)]
 pub(crate) struct DiskInspection {
     /// Partitions layout and image size
     pub(crate) layout: DiskLayout,
@@ -1326,6 +1327,7 @@ mod tests {
                 format::DiskFormat,
                 identify::FilesystemKind,
                 inspect::{PartitionKind, PartitionTableKind},
+                metadata::DiskImageDetails,
             },
             entry::{
                 handle::{DirHandle, FileHandle, ItemHandle},
@@ -1425,6 +1427,22 @@ mod tests {
 
     fn vhdx_source() -> DiskSource {
         DiskSource::open(&AccessorConfig::default(), DiskFormat::Vhdx, vhdx_image()).unwrap()
+    }
+
+    fn ewf_ftk_image() -> PathBuf {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/test_data/disks/ewf/split/ntfs-ftk-split.E01");
+        path
+    }
+
+    fn ewf_single_image() -> PathBuf {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/test_data/disks/ewf/test.E01");
+        path
+    }
+
+    fn ewf_source(path: PathBuf) -> DiskSource {
+        DiskSource::open(&AccessorConfig::default(), DiskFormat::Ewf, path).unwrap()
     }
 
     #[test]
@@ -2099,5 +2117,103 @@ mod tests {
         assert!(matches!(inspection.layout.table, PartitionTableKind::None));
         assert_eq!(inspection.partitions.len(), 1);
         assert_eq!(inspection.partitions[0].filesystem, FilesystemKind::Ntfs);
+    }
+
+    #[test]
+    fn test_inspect_ewf_ntfs() {
+        let inspection = ewf_source(ewf_ftk_image()).inspect().unwrap();
+        assert_eq!(inspection.format, DiskFormat::Ewf);
+        assert_eq!(inspection.layout.image_size, 8_000_000);
+        assert_eq!(inspection.layout.logical_sector_size, 512);
+        assert!(matches!(inspection.layout.table, PartitionTableKind::None));
+        assert_eq!(inspection.partitions.len(), 1);
+        assert_eq!(inspection.partitions[0].filesystem, FilesystemKind::Ntfs);
+        assert!(matches!(
+            inspection.partitions[0].partition.kind,
+            PartitionKind::NtfsImage
+        ));
+    }
+
+    #[test]
+    fn test_read_file_ewf_ntfs() {
+        let bytes = ewf_source(ewf_ftk_image())
+            .read_file(&path("Partition0:hello\\hello world.txt"))
+            .unwrap();
+        assert_eq!(bytes, b"hello world\n");
+    }
+
+    #[test]
+    fn test_read_dir_ewf_display_path() {
+        let image = ewf_ftk_image();
+        let entries = ewf_source(image.clone()).read_dir(&path("")).unwrap();
+        assert_eq!(entries.len(), 1);
+
+        let expected = format!("ewf:{}!Partition0", image.display());
+        assert_eq!(entries[0].meta.display_path, expected);
+    }
+
+    #[test]
+    fn test_glob_ewf_ntfs() {
+        let found = ewf_source(ewf_ftk_image())
+            .globfs(&path("hello"), "*.txt")
+            .unwrap();
+
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].meta.full_path, "hello\\hello world.txt");
+        assert!(found[0].meta.display_path.contains("ewf:"));
+        assert!(found[0].meta.display_path.contains("Partition0:"));
+    }
+
+    #[test]
+    fn test_ewf_image_metadata() {
+        let image = ewf_source(ewf_ftk_image()).image().unwrap();
+
+        assert_eq!(image.format, DiskFormat::Ewf);
+        assert_eq!(image.file_size, 8011279);
+        assert_eq!(image.virtual_size, 8000000);
+        assert_eq!(image.details, DiskImageDetails::Ewf);
+    }
+
+    #[test]
+    fn test_inspect_ewf_gpt_ext4() {
+        let inspection = ewf_source(ewf_single_image()).inspect().unwrap();
+
+        assert_eq!(inspection.format, DiskFormat::Ewf);
+        assert_eq!(inspection.layout.image_size, 1000000000);
+        assert_eq!(inspection.layout.logical_sector_size, 512);
+        assert!(matches!(
+            inspection.layout.table,
+            PartitionTableKind::Gpt { .. }
+        ));
+        assert_eq!(inspection.partitions.len(), 1);
+        assert_eq!(inspection.partitions[0].partition.byte_offset, 1048576);
+        assert_eq!(inspection.partitions[0].partition.byte_length, 998244352);
+        assert_eq!(inspection.partitions[0].filesystem, FilesystemKind::Ext4);
+    }
+
+    #[test]
+    fn test_open_ewf_rejects_raw_image() {
+        let source =
+            DiskSource::open(&AccessorConfig::default(), DiskFormat::Ewf, test_image()).unwrap();
+        let err = source.inspect().unwrap_err();
+
+        assert!(matches!(
+            err,
+            AccessorError::Volume { reason, .. } if reason == "EWF source must be the first segment with extension .E01, found .raw"
+        ));
+    }
+
+    #[test]
+    fn test_open_ewf_rejects_later_segment() {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/test_data/disks/ewf/split/ntfs-ftk-split.E02");
+
+        let source = DiskSource::open(&AccessorConfig::default(), DiskFormat::Ewf, path).unwrap();
+        let err = source.inspect().unwrap_err();
+
+        assert!(matches!(
+            err,
+            AccessorError::Volume { reason, .. } if reason.contains("first segment")
+        ));
     }
 }

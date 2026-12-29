@@ -854,6 +854,7 @@ mod tests {
         assert!(root.inner_path.is_empty());
         assert_eq!(pattern, "*");
     }
+
     #[test]
     fn test_location_ewf_partition_path() {
         let result = Location::parse("ewf:/tmp/image.E01!Partition0:hello\\file.txt").unwrap();

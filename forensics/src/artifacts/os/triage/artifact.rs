@@ -417,7 +417,6 @@ mod tests {
     use crate::artifacts::os::triage::artifact::{
         ads_path, has_glob_meta, is_ntfs_ads_target, resolve_source_override,
     };
-    use crate::artifacts::os::triage::reader::grab_bytes;
     use crate::structs::artifacts::triage::TargetOptions;
     use crate::structs::toml::{OutputConfig, OutputDestination, OutputFormat};
     use crate::{
