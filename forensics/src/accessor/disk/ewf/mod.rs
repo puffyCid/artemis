@@ -2,6 +2,7 @@ mod checksum;
 mod chunk;
 mod header;
 mod map;
+mod reader;
 mod section;
 mod segments;
 mod table;

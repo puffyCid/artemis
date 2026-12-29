@@ -281,9 +281,9 @@ fn check_volume(volume: &EwfVolume) -> AccessorResult<()> {
         )));
     }
 
-    // Max chunk size allocation we support is 64 MB
-    // 16 MB should be the largest size supported by EWF
-    let max_chunk_size = 64 * 1024 * 1024;
+    // Max chunk size allocation we support is 128 MB
+    // 32 KB is the typical chunk size
+    let max_chunk_size = 128 * 1024 * 1024;
     let chunk_size = volume.chunk_size()?;
     if chunk_size > max_chunk_size {
         return Err(AccessorError::volume(format!(
@@ -462,8 +462,8 @@ mod tests {
     fn test_check_volume_rejects_huge_chunk() {
         let mut volume =
             parse_volume(&volume_body("tests/test_data/disks/ewf/test.E01", 964)).unwrap();
-        volume.sectors_per_chunk = 262144;
-        volume.sector_count = 262144;
+        volume.sectors_per_chunk = 524288;
+        volume.sector_count = 524288;
         volume.chunk_count = 1;
 
         let err = check_volume(&volume).unwrap_err();

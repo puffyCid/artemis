@@ -101,6 +101,16 @@ impl EwfChunkMap {
         })
     }
 
+    /// Return the size of one chunk
+    pub(super) fn chunk_size(&self) -> u64 {
+        self.chunk_size
+    }
+
+    /// Return the size of the disk image
+    pub(super) fn image_size(&self) -> u64 {
+        self.image_size
+    }
+
     /// Return the chunk run index that contains the guest data (chunk)
     pub(super) fn run_index(&self, chunk: u64) -> AccessorResult<usize> {
         if chunk >= self.chunk_count {
