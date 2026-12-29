@@ -127,7 +127,7 @@ impl<R: Read + Seek> QcowReader<R> {
         while filled < required {
             match self.read_cluster(&mut buf[filled..required]) {
                 Ok(result) => filled += result,
-                Err(_) if filled > 0 => return Ok(filled),
+                Err(_) if filled > 0 => break,
                 Err(err) => return Err(err),
             }
         }
