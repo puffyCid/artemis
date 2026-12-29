@@ -16,7 +16,7 @@ use std::{
     path::Path,
 };
 
-/// Reader for the guest disk inside a EWF disk iamge
+/// Reader for the guest disk inside an EWF disk iamge
 #[derive(Debug)]
 pub(super) struct EwfReader {
     /// Segment files that make up the EWF image
@@ -51,7 +51,7 @@ struct TableCache {
     ///
     /// Oldest entry is evicted
     tables: VecDeque<(usize, EwfTable)>,
-    /// Max number tables to retain
+    /// Max number of tables to retain
     capacity: usize,
 }
 
@@ -110,6 +110,11 @@ impl EwfReader {
     /// Size of the guest disk in bytes
     pub(super) fn image_size(&self) -> u64 {
         self.map.image_size()
+    }
+
+    /// Current position of the `EwfReader` for the guest data
+    pub(super) fn position(&self) -> u64 {
+        self.position
     }
 
     /// Read bytes from the EWF disk image guest
