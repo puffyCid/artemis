@@ -20,6 +20,8 @@ pub(crate) enum Scheme {
     Qcow,
     /// VHDX disk image
     Vhdx,
+    /// EWF disk image
+    Ewf,
 }
 
 impl Scheme {
@@ -33,6 +35,7 @@ impl Scheme {
             Self::Raw => "raw",
             Self::Qcow => "qcow",
             Self::Vhdx => "vhdx",
+            Self::Ewf => "ewf",
         }
     }
 
@@ -46,6 +49,7 @@ impl Scheme {
             "raw" => Ok(Self::Raw),
             "qcow" | "qcow2" => Ok(Self::Qcow),
             "vhdx" => Ok(Self::Vhdx),
+            "ewf" => Ok(Self::Ewf),
             _ => Err(AccessorError::unsupported_scheme(value)),
         }
     }
@@ -70,7 +74,7 @@ pub(crate) fn location_scheme(input: &str) -> Option<Scheme> {
 
     match scheme {
         Scheme::Host | Scheme::Ntfs => is_absolute_host_path(remainder).then_some(scheme),
-        Scheme::Zip | Scheme::Raw | Scheme::Qcow | Scheme::Ext4 | Scheme::Vhdx => {
+        Scheme::Zip | Scheme::Raw | Scheme::Qcow | Scheme::Ext4 | Scheme::Vhdx | Scheme::Ewf => {
             let archive = remainder
                 .split_once('!')
                 .map_or(remainder, |(archive, _)| archive);
@@ -121,8 +125,12 @@ mod tests {
         assert_eq!(Scheme::parse("qcow").unwrap(), Scheme::Qcow);
         assert_eq!(Scheme::parse("QCOW2").unwrap(), Scheme::Qcow);
         assert_eq!(Scheme::Qcow.as_str(), "qcow");
+
         assert_eq!(Scheme::parse("VHDX").unwrap(), Scheme::Vhdx);
         assert_eq!(Scheme::Vhdx.as_str(), "vhdx");
+
+        assert_eq!(Scheme::parse("EWF").unwrap(), Scheme::Ewf);
+        assert_eq!(Scheme::Ewf.as_str(), "ewf");
     }
 
     #[test]

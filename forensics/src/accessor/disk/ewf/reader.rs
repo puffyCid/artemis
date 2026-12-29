@@ -11,7 +11,7 @@ use crate::accessor::{
 use std::{
     cmp::min,
     collections::VecDeque,
-    fs::File,
+    fs::{self, File},
     io::{self, ErrorKind, Read, Seek, SeekFrom},
     path::Path,
 };
@@ -31,6 +31,10 @@ pub(crate) struct EwfReader {
     tables: TableCache,
     /// Last decoded chunk
     chunk: Option<DecodedChunk>,
+    /// Combined size of all EWF files
+    file_size: u64,
+    /// Logical sector size from the EWF volume section
+    sector_size: u64,
 }
 
 /// Decoded guest bytes for one chunk
@@ -96,6 +100,7 @@ impl EwfReader {
         let segments = discover_segments(first_path)?;
         let volume = read_volume(&segments)?;
         let map = EwfChunkMap::new(&segments, &volume)?;
+        let file_size = segment_file_size(&segments)?;
 
         Ok(Self {
             segments,
@@ -104,6 +109,8 @@ impl EwfReader {
             segment: None,
             tables: TableCache::new(),
             chunk: None,
+            file_size,
+            sector_size: volume.bytes_per_sector as u64,
         })
     }
 
@@ -115,6 +122,16 @@ impl EwfReader {
     /// Current position of the `EwfReader` for the guest data
     pub(super) fn position(&self) -> u64 {
         self.position
+    }
+
+    /// Combined size of all EWF files
+    pub(super) fn file_size(&self) -> u64 {
+        self.file_size
+    }
+
+    /// Logical sector size of the guest disk
+    pub(crate) fn logical_sector_size(&self) -> u64 {
+        self.sector_size
     }
 
     /// Read bytes from the EWF disk image guest
@@ -295,6 +312,23 @@ fn checked_seek(base: u64, delta: i64) -> AccessorResult<u64> {
         .ok_or_else(|| AccessorError::volume("EWF seek offset is before the start of the disk"))
 }
 
+/// Combine the size of all EWF files
+fn segment_file_size(segments: &[EwfSegment]) -> AccessorResult<u64> {
+    let mut total: u64 = 0;
+
+    for segment in segments {
+        let size = fs::metadata(&segment.path)
+            .map_err(|err| AccessorError::io_path(&segment.path, err))?
+            .len();
+
+        total = total
+            .checked_add(size)
+            .ok_or_else(|| AccessorError::volume("EWF segment file size overflow"))?;
+    }
+
+    Ok(total)
+}
+
 impl Read for EwfReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.read_guest(buf)
@@ -443,5 +477,14 @@ mod tests {
     fn test_open_rejects_missing_first_segment() {
         let err = EwfReader::open(&fixture("tests/test_data/disks/ewf/missing.E01")).unwrap_err();
         assert!(err.to_string().contains("missing.E01"));
+    }
+
+    #[test]
+    fn test_reader_sizes() {
+        let reader = open_ftk();
+
+        assert_eq!(reader.file_size(), 8_011_279);
+        assert_eq!(reader.image_size(), 8_000_000);
+        assert_eq!(reader.logical_sector_size(), 512);
     }
 }

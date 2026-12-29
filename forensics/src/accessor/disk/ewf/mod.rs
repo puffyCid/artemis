@@ -1,9 +1,9 @@
 mod checksum;
 mod chunk;
 mod header;
-mod image;
+pub(super) mod image;
 mod map;
-mod reader;
+pub(super) mod reader;
 mod section;
 mod segments;
 mod table;

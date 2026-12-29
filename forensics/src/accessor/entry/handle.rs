@@ -147,6 +147,7 @@ impl FileHandle {
                 DiskFormat::Raw => Scheme::Raw,
                 DiskFormat::Qcow => Scheme::Qcow,
                 DiskFormat::Vhdx => Scheme::Vhdx,
+                DiskFormat::Ewf => Scheme::Ewf,
             },
         }
     }
@@ -252,6 +253,7 @@ impl DirHandle {
                 DiskFormat::Raw => Scheme::Raw,
                 DiskFormat::Qcow => Scheme::Qcow,
                 DiskFormat::Vhdx => Scheme::Vhdx,
+                DiskFormat::Ewf => Scheme::Ewf,
             },
         }
     }

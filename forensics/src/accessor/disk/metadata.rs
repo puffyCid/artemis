@@ -24,4 +24,6 @@ pub(crate) enum DiskImageDetails {
     Qcow(QcowImageMetadata),
     /// VHDX metadata
     Vhdx(VhdxImageMetadata),
+    /// EWF metadata
+    Ewf,
 }

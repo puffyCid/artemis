@@ -1,5 +1,6 @@
 use crate::accessor::{
     disk::{
+        ewf::{image::EwfDisk, reader::EwfReader},
         inspect::LOGIC_SECTOR_SIZE,
         metadata::DiskImageMetadata,
         qcow::{image::QcowDisk, reader::QcowReader},
@@ -24,6 +25,8 @@ pub(crate) enum DiskFormat {
     Qcow,
     /// VHDX disk image
     Vhdx,
+    /// EWF disk image
+    Ewf,
 }
 
 /// Reader for one logical disk. Each container format adds a variant.
@@ -38,6 +41,8 @@ pub(super) enum DiskReader {
     Qcow(Box<QcowReader<File>>),
     /// Reader for a `VHDX` disk image
     Vhdx(Box<VhdxReader<File>>),
+    /// Reader for a `EWF` disk image
+    Ewf(Box<EwfReader>),
 }
 
 impl DiskFormat {
@@ -51,6 +56,9 @@ impl DiskFormat {
             Self::Vhdx => Ok(DiskReader::Vhdx(Box::new(
                 VhdxDisk::new(path)?.open_reader()?,
             ))),
+            Self::Ewf => Ok(DiskReader::Ewf(Box::new(
+                EwfDisk::new(path)?.open_reader()?,
+            ))),
         }
     }
 
@@ -60,6 +68,7 @@ impl DiskFormat {
             Self::Raw => "raw",
             Self::Qcow => "qcow",
             Self::Vhdx => "vhdx",
+            Self::Ewf => "ewf",
         }
     }
 
@@ -69,6 +78,7 @@ impl DiskFormat {
             Self::Raw => RawDisk::new(path)?.image(),
             Self::Qcow => QcowDisk::new(path)?.image(),
             Self::Vhdx => VhdxDisk::new(path)?.image(),
+            Self::Ewf => EwfDisk::new(path)?.image(),
         }
     }
 }
@@ -79,6 +89,7 @@ impl DiskReader {
         match self {
             Self::Raw(_) | Self::Qcow(_) => LOGIC_SECTOR_SIZE,
             Self::Vhdx(reader) => reader.logical_sector_size() as u64,
+            Self::Ewf(reader) => reader.logical_sector_size(),
         }
     }
 }
@@ -100,6 +111,7 @@ impl Read for DiskReader {
             Self::Raw(reader) => reader.read(buf),
             Self::Qcow(reader) => reader.read(buf),
             Self::Vhdx(reader) => reader.read(buf),
+            Self::Ewf(reader) => reader.read(buf),
         }
     }
 }
@@ -110,6 +122,7 @@ impl Seek for DiskReader {
             Self::Raw(reader) => reader.seek(pos),
             Self::Qcow(reader) => reader.seek(pos),
             Self::Vhdx(reader) => reader.seek(pos),
+            Self::Ewf(reader) => reader.seek(pos),
         }
     }
 }
