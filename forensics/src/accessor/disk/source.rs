@@ -37,11 +37,10 @@ use crate::{
 };
 use common::files::EntryKind;
 use std::{
-    cell::RefCell,
     collections::HashMap,
     io::{Read, Seek},
     path::PathBuf,
-    sync::{Arc, OnceLock},
+    sync::OnceLock,
 };
 use tracing::info;
 
@@ -487,7 +486,7 @@ impl DiskSource {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
                 // Open the NTFS filesystem
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let image = self.path.clone();
                 let format = self.format;
                 let partition_id = partition.partition.id.clone();
@@ -512,7 +511,7 @@ impl DiskSource {
                 filesystem.walk_labeled(inner, options, manager, rule, evidence, paths)
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let image = self.path.clone();
                 let format = self.format;
                 let partition_id = partition.partition.id.clone();
@@ -551,11 +550,11 @@ impl DiskSource {
     ) -> AccessorResult<Vec<u8>> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 filesystem.read_file(inner, self.max_read_size)
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 filesystem.read_file(inner, self.max_read_size)
             }
             FilesystemKind::Bitlocker | FilesystemKind::Unknown => Err(unsupported(partition)),
@@ -570,7 +569,7 @@ impl DiskSource {
     ) -> AccessorResult<Vec<DirEntry>> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let entries = filesystem.read_dir(inner)?;
 
                 entries
@@ -579,7 +578,7 @@ impl DiskSource {
                     .collect()
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let entries = filesystem.read_dir(inner)?;
 
                 entries
@@ -599,7 +598,7 @@ impl DiskSource {
     ) -> AccessorResult<EntryStat> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let stat = filesystem.stat(inner)?;
                 let filesystem_path = ntfs_filesystem_path(&stat.meta.full_path);
 
@@ -616,7 +615,7 @@ impl DiskSource {
                 })
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let stat = filesystem.stat(inner)?;
                 let filesystem_path = ext4_filesystem_path(&stat.meta.full_path);
 
@@ -645,7 +644,7 @@ impl DiskSource {
     ) -> AccessorResult<Vec<GlobMatch>> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let found = filesystem.globfs(inner, pattern)?;
 
                 found
@@ -654,7 +653,7 @@ impl DiskSource {
                     .collect()
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let found = filesystem.globfs(inner, pattern)?;
 
                 found
@@ -890,7 +889,7 @@ impl DiskSource {
 
         let stat = match (partition.filesystem, entry) {
             (FilesystemKind::Ntfs, DiskEntryRef::Ntfs(file_ref)) => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
 
                 // Construct the NTFS `FileHandle` via the `file_ref` value
                 let handle = FileHandle::new(FileLocator::Ntfs {
@@ -902,7 +901,7 @@ impl DiskSource {
                 filesystem.stat_handle(&handle)?
             }
             (FilesystemKind::Ext4, DiskEntryRef::Ext4(entry)) => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
 
                 // Construct the EXT4 `FileHandle` via the `entry` value
                 let handle = FileHandle::new(FileLocator::Ext4 {
@@ -958,7 +957,7 @@ impl DiskSource {
 
         match (partition.filesystem, entry) {
             (FilesystemKind::Ntfs, DiskEntryRef::Ntfs(file_ref)) => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
 
                 // Construct the NTFS `FileHandle` via the `file_ref` value
                 let handle = FileHandle::new(FileLocator::Ntfs {
@@ -970,7 +969,7 @@ impl DiskSource {
                 filesystem.read_handle(&handle, self.max_read_size)
             }
             (FilesystemKind::Ext4, DiskEntryRef::Ext4(entry)) => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
 
                 // Construct the EXT4 `FileHandle` via the `entry` value
                 let handle = FileHandle::new(FileLocator::Ext4 {
@@ -1004,7 +1003,7 @@ impl DiskSource {
 
         match (partition.filesystem, entry) {
             (FilesystemKind::Ntfs, DiskEntryRef::Ntfs(dir_ref)) => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
 
                 // Construct the NTFS `DirHandle` via the `file_ref` value
                 let handle = DirHandle::new(DirLocator::Ntfs {
@@ -1020,7 +1019,7 @@ impl DiskSource {
                     .collect()
             }
             (FilesystemKind::Ext4, DiskEntryRef::Ext4(entry)) => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
 
                 // Construct the EXT4 `DirHandle` via the `entry` value
                 let handle = DirHandle::new(DirLocator::Ext4 {
@@ -1051,13 +1050,13 @@ impl DiskSource {
     ) -> AccessorResult<AccessorReader> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let reader = filesystem.reader(inner)?;
 
                 Ok(self.with_disk_location(reader, &partition.partition.id, &inner.display()))
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let reader = filesystem.reader(inner)?;
 
                 Ok(self.with_disk_location(reader, &partition.partition.id, &inner.display()))
@@ -1087,7 +1086,7 @@ impl DiskSource {
 
         match (partition.filesystem, entry) {
             (FilesystemKind::Ntfs, DiskEntryRef::Ntfs(file_ref)) => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
 
                 // Construct the NTFS `FileHandle` via the `file_ref` value
                 let handle = FileHandle::new(FileLocator::Ntfs {
@@ -1101,7 +1100,7 @@ impl DiskSource {
                 Ok(self.with_disk_location(reader, &partition.partition.id, filesystem_path))
             }
             (FilesystemKind::Ext4, DiskEntryRef::Ext4(entry)) => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
 
                 // Construct the EXT4 `FileHandle` via the `entry` value
                 let handle = FileHandle::new(FileLocator::Ext4 {
