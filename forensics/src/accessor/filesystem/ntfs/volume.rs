@@ -144,6 +144,7 @@ where
 ///
 /// Used for live raw drives (Windows), disk images (any OS), and future image formats
 /// All reads that touch the underlying byte source go through `Self::with_reader`
+#[derive(Debug)]
 pub(crate) struct NtfsVolume<R: Read + Seek + Send> {
     /// Target NTFS volume we are reading
     target_path: String,

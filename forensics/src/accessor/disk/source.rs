@@ -37,6 +37,8 @@ use crate::{
 };
 use common::files::EntryKind;
 use std::{
+    cell::RefCell,
+    collections::HashMap,
     io::{Read, Seek},
     path::PathBuf,
 };
@@ -51,6 +53,10 @@ pub(crate) struct DiskSource {
     path: PathBuf,
     /// Max file size we read into memory
     max_read_size: Option<u64>,
+    /// NTFS caching
+    ntfs: RefCell<HashMap<String, NtfsFs<PartitionReader<DiskReader>>>>,
+    /// EXT4 caching
+    ext4: RefCell<HashMap<String, Ext4Fs<PartitionReader<DiskReader>>>>,
 }
 
 /// Layout of a disk image source
@@ -80,6 +86,8 @@ impl DiskSource {
             format,
             path,
             max_read_size: config.max_read_size,
+            ntfs: RefCell::new(HashMap::new()),
+            ext4: RefCell::new(HashMap::new()),
         })
     }
 
