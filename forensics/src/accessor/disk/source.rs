@@ -41,7 +41,7 @@ use std::{
     collections::HashMap,
     io::{Read, Seek},
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 use tracing::info;
 
@@ -54,14 +54,12 @@ pub(crate) struct DiskSource {
     path: PathBuf,
     /// Max file size we read into memory
     max_read_size: Option<u64>,
-    /// NTFS caching
-    ntfs: RefCell<HashMap<String, Arc<NtfsFs<PartitionReader<DiskReader>>>>>,
-    /// EXT4 caching
-    ext4: RefCell<HashMap<String, Arc<Ext4Fs<PartitionReader<DiskReader>>>>>,
+    /// Opened filesystem cache
+    cache: OnceLock<DiskCache>,
 }
 
 /// Layout of a disk image source
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct DiskInspection {
     /// Partitions layout and image size
     pub(crate) layout: DiskLayout,
@@ -69,6 +67,17 @@ pub(crate) struct DiskInspection {
     pub(crate) partitions: Vec<IdentifiedPartition>,
     /// Disk format type
     pub(crate) format: DiskFormat,
+}
+
+/// Cache used when opening a disk image
+#[derive(Debug)]
+struct DiskCache {
+    /// Partition layout identified
+    inspection: DiskInspection,
+    /// Opened NTFS filesystem
+    ntfs: HashMap<String, OnceLock<NtfsFs<PartitionReader<DiskReader>>>>,
+    /// Opened EXT4 filesystem
+    ext4: HashMap<String, OnceLock<Ext4Fs<PartitionReader<DiskReader>>>>,
 }
 
 /// Drive letter used when opening NTFS volumes inside disk images
@@ -87,8 +96,7 @@ impl DiskSource {
             format,
             path,
             max_read_size: config.max_read_size,
-            ntfs: RefCell::new(HashMap::new()),
-            ext4: RefCell::new(HashMap::new()),
+            cache: OnceLock::new(),
         })
     }
 
@@ -99,16 +107,7 @@ impl DiskSource {
 
     /// Inspect and get basic metadata about the disk image
     pub(crate) fn inspect(&self) -> AccessorResult<DiskInspection> {
-        let mut reader = self.open_disk()?;
-        let sector_size = reader.logical_sector_size();
-        let layout = inspect_disk(&mut reader, sector_size)?;
-
-        let partitions = identify_disk(&mut reader, &layout)?;
-        Ok(DiskInspection {
-            layout,
-            partitions,
-            format: self.format,
-        })
+        Ok(self.cache()?.inspection.clone())
     }
 
     /// Metadata for the disk image
@@ -1142,6 +1141,84 @@ impl DiskSource {
         ));
 
         reader
+    }
+
+    /// Return the disk cache. If we do not have initialized cache then we open the disk image
+    fn cache(&self) -> AccessorResult<&DiskCache> {
+        if let Some(cache) = self.cache.get() {
+            return Ok(cache);
+        };
+
+        let mut reader = self.open_disk()?;
+        let sector_size = reader.logical_sector_size();
+        let layout = inspect_disk(&mut reader, sector_size)?;
+        let partitions = identify_disk(&mut reader, &layout)?;
+
+        let mut ntfs = HashMap::new();
+        let mut ext4 = HashMap::new();
+        for partition in &partitions {
+            let id = partition.partition.id.clone();
+
+            match partition.filesystem {
+                FilesystemKind::Ntfs => {
+                    ntfs.insert(id, OnceLock::new());
+                }
+                FilesystemKind::Ext4 => {
+                    ext4.insert(id, OnceLock::new());
+                }
+                FilesystemKind::Bitlocker | FilesystemKind::Unknown => {}
+            }
+        }
+
+        let inspection = DiskInspection {
+            layout,
+            partitions,
+            format: self.format,
+        };
+
+        Ok(self.cache.get_or_init(|| DiskCache {
+            inspection,
+            ntfs,
+            ext4,
+        }))
+    }
+
+    /// Return the NTFS filesystem for the provided partition
+    fn ntfs_fs(
+        &self,
+        partition: &DiskPartition,
+    ) -> AccessorResult<&NtfsFs<PartitionReader<DiskReader>>> {
+        let value = self
+            .cache()?
+            .ntfs
+            .get(&partition.id)
+            .ok_or_else(|| AccessorError::not_found(&partition.id))?;
+
+        if let Some(filesystem) = value.get() {
+            return Ok(filesystem);
+        };
+
+        let filesystem = open_ntfs(self.open_disk()?, partition)?;
+        Ok(value.get_or_init(|| filesystem))
+    }
+
+    /// Return the EXT4 filesystem for the provided partition
+    fn ext4_fs(
+        &self,
+        partition: &DiskPartition,
+    ) -> AccessorResult<&Ext4Fs<PartitionReader<DiskReader>>> {
+        let value = self
+            .cache()?
+            .ext4
+            .get(&partition.id)
+            .ok_or_else(|| AccessorError::not_found(&partition.id))?;
+
+        if let Some(filesystem) = value.get() {
+            return Ok(filesystem);
+        };
+
+        let filesystem = open_ext4(self.open_disk()?, partition)?;
+        Ok(value.get_or_init(|| filesystem))
     }
 }
 
