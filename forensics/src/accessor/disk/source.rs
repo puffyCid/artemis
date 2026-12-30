@@ -41,6 +41,7 @@ use std::{
     collections::HashMap,
     io::{Read, Seek},
     path::PathBuf,
+    sync::Arc,
 };
 use tracing::info;
 
@@ -54,9 +55,9 @@ pub(crate) struct DiskSource {
     /// Max file size we read into memory
     max_read_size: Option<u64>,
     /// NTFS caching
-    ntfs: RefCell<HashMap<String, NtfsFs<PartitionReader<DiskReader>>>>,
+    ntfs: RefCell<HashMap<String, Arc<NtfsFs<PartitionReader<DiskReader>>>>>,
     /// EXT4 caching
-    ext4: RefCell<HashMap<String, Ext4Fs<PartitionReader<DiskReader>>>>,
+    ext4: RefCell<HashMap<String, Arc<Ext4Fs<PartitionReader<DiskReader>>>>>,
 }
 
 /// Layout of a disk image source

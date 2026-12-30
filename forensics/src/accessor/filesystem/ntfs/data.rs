@@ -37,7 +37,7 @@ use std::{
 use tracing::{error, warn};
 
 /// A filesystem like accessor that can be used to read files from the raw NTFS
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct NtfsFs<T: Read + Seek + Send> {
     /// Target NTFS volume to read
     pub(crate) volume: Arc<NtfsVolume<T>>,
