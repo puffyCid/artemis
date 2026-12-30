@@ -203,7 +203,7 @@ fn inflate_header(body: &[u8]) -> AccessorResult<Vec<u8>> {
 ///
 /// So we it requires some additional parsing
 fn decode_header2(data: &[u8]) -> AccessorResult<String> {
-    if data.len() < 2 || !data.len().is_power_of_two() {
+    if data.len() < 2 || !data.len().is_multiple_of(2) {
         return Err(AccessorError::volume("EWF header2 text is truncated"));
     }
 
