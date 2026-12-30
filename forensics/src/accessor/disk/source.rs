@@ -116,13 +116,13 @@ impl DiskSource {
 
     /// Read NTFS volume details for one partition
     pub(crate) fn ntfs_details(&self, partition: &DiskPartition) -> AccessorResult<NtfsDetails> {
-        let filesystem = open_ntfs(self.open_disk()?, partition)?;
+        let filesystem = self.ntfs_fs(partition)?;
         filesystem.volume.ntfs_details()
     }
 
     /// Read EXT4 volume details for one partition
     pub(crate) fn ext4_details(&self, partition: &DiskPartition) -> AccessorResult<Ext4Details> {
-        let filesystem = open_ext4(self.open_disk()?, partition)?;
+        let filesystem = self.ext4_fs(partition)?;
         filesystem.volume.ext4_details()
     }
 
