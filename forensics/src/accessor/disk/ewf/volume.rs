@@ -8,6 +8,7 @@ use crate::{
     },
     utils::nom_helper::{nom_take, nom_u8, nom_u32, nom_u64},
 };
+use serde::Serialize;
 use std::fs::File;
 use uuid::Uuid;
 
@@ -35,8 +36,8 @@ pub(super) struct EwfVolume {
 }
 
 /// EWF media flags
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub(super) enum MediaFlags {
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize)]
+pub(crate) enum MediaFlags {
     /// EWF is an image file
     ImageFile,
     /// EWF is a physical device
@@ -48,8 +49,8 @@ pub(super) enum MediaFlags {
 }
 
 /// EWF media type
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub(super) enum MediaType {
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize)]
+pub(crate) enum MediaType {
     /// Removable storage. Ex: USB
     Removable,
     /// Fixed storage. Ex: SSD
@@ -65,8 +66,8 @@ pub(super) enum MediaType {
 }
 
 /// EWF compression level used
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub(super) enum CompressionLevel {
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize)]
+pub(crate) enum CompressionLevel {
     None,
     Good,
     Best,

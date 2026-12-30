@@ -2171,7 +2171,16 @@ mod tests {
         assert_eq!(image.format, DiskFormat::Ewf);
         assert_eq!(image.file_size, 8011279);
         assert_eq!(image.virtual_size, 8000000);
-        assert_eq!(image.details, DiskImageDetails::Ewf);
+
+        let DiskImageDetails::Ewf(details) = image.details else {
+            panic!("expected EWF metadata");
+        };
+
+        assert_eq!(details.examiner.as_deref(), Some("PuffyCid"));
+        assert_eq!(
+            details.md5.as_deref(),
+            Some("559bbb1cf89c971519e80aa5ab36758e")
+        );
     }
 
     #[test]

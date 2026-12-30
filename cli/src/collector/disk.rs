@@ -308,5 +308,17 @@ mod tests {
         json_contains("disk_cli_ewf", "disk_image_", "\"format\":\"Ewf\"");
         json_contains("disk_cli_ewf", "disk_image_", "\"file_size\":8011279");
         json_contains("disk_cli_ewf", "disk_image_", "\"virtual_size\":8000000");
+
+        json_contains("disk_cli_ewf", "disk_image_", "\"examiner\":\"PuffyCid\"");
+        json_contains(
+            "disk_cli_ewf",
+            "disk_image_",
+            "\"md5\":\"559bbb1cf89c971519e80aa5ab36758e\"",
+        );
+        json_contains(
+            "disk_cli_ewf",
+            "disk_image_",
+            "\"sha1\":\"e56604e1ab2f88b4bd3c4c23c0067740c245800d\"",
+        );
     }
 }

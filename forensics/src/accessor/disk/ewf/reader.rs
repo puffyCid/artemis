@@ -1,10 +1,11 @@
 use crate::accessor::{
     disk::ewf::{
         chunk::read_chunk,
+        info::{EwfImageMetadata, read_info},
         map::{ChunkLocation, EwfChunkMap},
         segments::{EwfSegment, discover_segments},
         table::EwfTable,
-        volume::read_volume,
+        volume::{EwfVolume, read_volume},
     },
     error::{AccessorError, AccessorResult},
 };
@@ -21,6 +22,8 @@ use std::{
 pub(crate) struct EwfReader {
     /// Segment files that make up the EWF image
     segments: Vec<EwfSegment>,
+    /// Volume info for the guest disk
+    volume: EwfVolume,
     /// Map guest chunks to segment files
     map: EwfChunkMap,
     /// Offset of the guest disk
@@ -111,12 +114,18 @@ impl EwfReader {
             chunk: None,
             file_size,
             sector_size: volume.bytes_per_sector as u64,
+            volume,
         })
     }
 
     /// Size of the guest disk in bytes
     pub(super) fn image_size(&self) -> u64 {
         self.map.image_size()
+    }
+
+    /// Return metadata about the EWF disk image
+    pub(super) fn image_metadata(&self) -> AccessorResult<EwfImageMetadata> {
+        read_info(&self.segments, &self.volume)
     }
 
     /// Current position of the `EwfReader` for the guest data

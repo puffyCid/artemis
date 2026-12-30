@@ -2,6 +2,7 @@ mod checksum;
 mod chunk;
 mod header;
 pub(super) mod image;
+pub(super) mod info;
 mod map;
 pub(super) mod reader;
 mod section;

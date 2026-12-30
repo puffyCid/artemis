@@ -60,7 +60,7 @@ impl EwfDisk {
             format: self.format,
             file_size: reader.file_size(),
             virtual_size: reader.image_size(),
-            details: DiskImageDetails::Ewf,
+            details: DiskImageDetails::Ewf(Box::new(reader.image_metadata()?)),
         })
     }
 }
@@ -184,7 +184,22 @@ mod tests {
         assert_eq!(image.format, DiskFormat::Ewf);
         assert_eq!(image.file_size, 8011279);
         assert_eq!(image.virtual_size, 8000000);
-        assert_eq!(image.details, DiskImageDetails::Ewf);
+
+        let DiskImageDetails::Ewf(details) = image.details else {
+            panic!("expected EWF metadata");
+        };
+
+        assert_eq!(details.segment_count, 5);
+        assert_eq!(details.examiner.as_deref(), Some("PuffyCid"));
+
+        assert_eq!(
+            details.md5.as_deref(),
+            Some("559bbb1cf89c971519e80aa5ab36758e")
+        );
+        assert_eq!(
+            details.sha1.as_deref(),
+            Some("e56604e1ab2f88b4bd3c4c23c0067740c245800d")
+        );
     }
 
     #[test]
@@ -196,5 +211,21 @@ mod tests {
 
         assert_eq!(image.file_size, 38113167);
         assert_eq!(image.virtual_size, 1000000000);
+
+        let DiskImageDetails::Ewf(details) = image.details else {
+            panic!("expected EWF metadata");
+        };
+
+        assert_eq!(details.segment_count, 1);
+        assert_eq!(
+            details.description.as_deref(),
+            Some("ARTEMIS TEST EWF IMAGE")
+        );
+
+        assert_eq!(
+            details.md5.as_deref(),
+            Some("ea86ca4ed7762ba05527cd5375e794ab")
+        );
+        assert!(details.sha1.is_none());
     }
 }
