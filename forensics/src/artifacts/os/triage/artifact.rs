@@ -976,6 +976,7 @@ mod tests {
     #[test]
     #[cfg(target_os = "windows")]
     fn test_grab_bytes_sanitizes_ads_zip_name() {
+        use crate::artifacts::os::triage::reader::grab_bytes;
         use zip::ZipArchive;
 
         let (mut zip, zip_path) = setup_zip("grab_bytes_ads");
