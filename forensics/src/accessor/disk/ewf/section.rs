@@ -120,8 +120,8 @@ pub(super) fn read_sections<R: Read + Seek>(reader: &mut R) -> AccessorResult<Ve
         let data = read_at(reader, offset, descriptor_length as usize)?;
         let section = parse_section(&data, offset)?;
         debug!(
-            "Got EWF section {:?} with size {}",
-            section.kind, section.size
+            "Got EWF section {:?} of offset {} with size {} and next offset {}",
+            section.kind, section.offset, section.size, section.next_offset
         );
 
         check_section_bounds(&section, file_length)?;

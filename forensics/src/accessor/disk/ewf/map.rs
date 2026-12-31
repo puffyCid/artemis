@@ -87,13 +87,17 @@ impl EwfChunkMap {
         }
 
         let chunk_count = volume.chunk_count as u64;
+        debug!(
+            "Chunk map: {} segments, {} runs, {next_chunk} chunks in tables, {chunk_count} chunks in volume",
+            segments.len(),
+            runs.len()
+        );
+
         if next_chunk != chunk_count {
             return Err(AccessorError::volume(format!(
                 "EWF tables describe {next_chunk} chunks but the volume has {chunk_count}"
             )));
         }
-
-        debug!("{} segments have {} total runs", segments.len(), runs.len());
 
         Ok(EwfChunkMap {
             runs,

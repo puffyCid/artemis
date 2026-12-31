@@ -16,7 +16,7 @@ use miniz_oxide::inflate::{
     },
 };
 use std::io::{Read, Seek};
-use tracing::{debug, warn};
+use tracing::{trace, warn};
 
 /// Read one chunk and extract the guest data
 ///
@@ -56,12 +56,15 @@ fn decode_chunk(data: &[u8], location: &ChunkLocation) -> AccessorResult<Vec<u8>
         AccessorError::volume(format!("EWF chunk size does not fit in usize: {err}"))
     })?;
 
+    trace!(
+        "Decoding chunk in segment {} at offset {}. Compressed {}. Read size {}. Guest size {guest_size}",
+        location.segment + 1,
+        location.offset,
+        location.compressed,
+        data.len()
+    );
+
     if location.compressed {
-        debug!(
-            "Attempting to inflate chunk with decompress size '{guest_size}' at offset {}. Compressed size is {}",
-            location.offset,
-            data.len()
-        );
         return inflate_chunk(data, guest_size);
     }
 

@@ -172,13 +172,13 @@ fn read_section_body(segment: &EwfSegment, section: &EwfSection) -> AccessorResu
 fn inflate_header(body: &[u8]) -> AccessorResult<Vec<u8>> {
     let sig = 0x78;
     if body.first() != Some(&sig) {
+        debug!("Header is not compressed. Using {} bytes", body.len());
         return Ok(body.to_vec());
     }
 
     // We don't know the decompress size. So we cap at 1MB
     let max_size = 1024 * 1024;
 
-    debug!("Decompressing {} bytes into {max_size} buffer", body.len());
     let mut output = vec![0_u8; max_size];
     let flags = TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
 
@@ -187,6 +187,11 @@ fn inflate_header(body: &[u8]) -> AccessorResult<Vec<u8>> {
 
     match status {
         TINFLStatus::Done | TINFLStatus::Adler32Mismatch => {
+            debug!(
+                "Decompressed header from {} bytes to {written} bytes",
+                body.len()
+            );
+
             output.truncate(written);
             Ok(output)
         }
