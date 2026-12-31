@@ -4,7 +4,7 @@ use forensics::{
         artifacts::os::{
             files::FileOptions,
             linux::JournalOptions,
-            macos::FseventsOptions,
+            macos::{FseventsOptions, LoginitemsOptions},
             windows::{AmcacheOptions, JumplistsOptions},
         },
         toml::{ArtemisToml, Artifacts, OutputConfig, OutputDestination, OutputFormat},
@@ -37,6 +37,7 @@ enum Kind {
     Journal,
     Vhdx,
     Fsevents,
+    LoginItems,
 }
 
 /// Benchmark type
@@ -85,6 +86,12 @@ pub(crate) const CASES: &[Case] = &[
         id: "macos/fsevents/dls2",
         fixture: "tests/test_data/macos/fsevents/DLS2/000000000002469c",
         kind: Kind::Fsevents,
+        tier: Tier::Smoke,
+    },
+    Case {
+        id: "macos/loginitems/v4",
+        fixture: "tests/test_data/macos/loginitems/BackgroundItems-v4.btm",
+        kind: Kind::LoginItems,
         tier: Tier::Smoke,
     },
 ];
@@ -183,6 +190,13 @@ fn artifacts(case: &Case) -> Artifacts {
                 md5: true,
                 source: format!("vhdx:{path}"),
                 ..Default::default()
+            }),
+            ..Default::default()
+        },
+        Kind::LoginItems => Artifacts {
+            artifact_name: String::from("loginitems"),
+            loginitems: Some(LoginitemsOptions {
+                alt_file: Some(path),
             }),
             ..Default::default()
         },

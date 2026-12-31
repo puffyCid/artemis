@@ -154,7 +154,10 @@ impl AwsSink {
         let url = action.sign(duration);
 
         for attempt in 0..max_attempts {
-            let result = client.post(url.as_str()).body(action.clone().body()).send();
+            let result = client
+                .post(url.as_str())
+                .body(action.clone().body().unwrap_or_default())
+                .send();
             match result {
                 Ok(response) if response.status() == StatusCode::OK => {
                     if response

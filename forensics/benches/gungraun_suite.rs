@@ -45,6 +45,7 @@ fn cleanup(prepared: Prepared) {
 #[bench::linux_journal_user_1000("linux/journal/user-1000")]
 #[bench::disks_vhdx_ntfs("disks/vhdx/ntfs")]
 #[bench::macos_fsevents_dls2("macos/fsevents/dls2")]
+#[bench::macos_loginitems_v4("macos/loginitems/v4")]
 fn run_case(prepared: Prepared) -> Prepared {
     run(prepared.case, prepared.dir.path());
     prepared
