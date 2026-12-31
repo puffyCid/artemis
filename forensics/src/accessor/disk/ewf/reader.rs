@@ -1,5 +1,3 @@
-use tracing::{debug, info, warn};
-
 use crate::accessor::{
     disk::ewf::{
         chunk::read_chunk,
@@ -18,6 +16,7 @@ use std::{
     io::{self, ErrorKind, Read, Seek, SeekFrom},
     path::Path,
 };
+use tracing::{debug, info, warn};
 
 /// Reader for the guest disk inside an EWF disk image
 #[derive(Debug)]
@@ -236,7 +235,10 @@ impl EwfReader {
         let location = self.locate(chunk)?;
         let file = self.segment_file(location.segment)?;
         let bytes = read_chunk(file, &location).inspect_err(|err| {
-            warn!("Failed to decode chunk {chunk} at {location:?}: {err:?}");
+            warn!(
+                "Failed to decode chunk {chunk} at guest offset {}. {location:?}: {err:?}",
+                self.position()
+            );
         })?;
 
         self.chunk = Some(DecodedChunk { chunk, bytes });

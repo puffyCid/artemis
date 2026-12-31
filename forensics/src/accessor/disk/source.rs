@@ -37,10 +37,10 @@ use crate::{
 };
 use common::files::EntryKind;
 use std::{
+    cell::OnceCell,
     collections::HashMap,
     io::{Read, Seek},
     path::PathBuf,
-    sync::OnceLock,
 };
 use tracing::{debug, info};
 
@@ -54,7 +54,7 @@ pub(crate) struct DiskSource {
     /// Max file size we read into memory
     max_read_size: Option<u64>,
     /// Opened filesystem cache
-    cache: OnceLock<DiskCache>,
+    cache: OnceCell<DiskCache>,
 }
 
 /// Layout of a disk image source
@@ -74,9 +74,9 @@ struct DiskCache {
     /// Partition layout identified
     inspection: DiskInspection,
     /// Opened NTFS filesystem
-    ntfs: HashMap<String, OnceLock<NtfsFs<PartitionReader<DiskReader>>>>,
+    ntfs: HashMap<String, OnceCell<NtfsFs<PartitionReader<DiskReader>>>>,
     /// Opened EXT4 filesystem
-    ext4: HashMap<String, OnceLock<Ext4Fs<PartitionReader<DiskReader>>>>,
+    ext4: HashMap<String, OnceCell<Ext4Fs<PartitionReader<DiskReader>>>>,
 }
 
 /// Drive letter used when opening NTFS volumes inside disk images
@@ -95,7 +95,7 @@ impl DiskSource {
             format,
             path,
             max_read_size: config.max_read_size,
-            cache: OnceLock::new(),
+            cache: OnceCell::new(),
         })
     }
 
@@ -1173,10 +1173,10 @@ impl DiskSource {
 
             match partition.filesystem {
                 FilesystemKind::Ntfs => {
-                    ntfs.insert(id, OnceLock::new());
+                    ntfs.insert(id, OnceCell::new());
                 }
                 FilesystemKind::Ext4 => {
-                    ext4.insert(id, OnceLock::new());
+                    ext4.insert(id, OnceCell::new());
                 }
                 FilesystemKind::Bitlocker | FilesystemKind::Unknown => {}
             }

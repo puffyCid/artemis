@@ -57,7 +57,7 @@ impl EwfDisk {
         let reader = self.open_reader()?;
 
         Ok(DiskImageMetadata {
-            format: self.format,
+            format: self.format(),
             file_size: reader.file_size(),
             virtual_size: reader.image_size(),
             details: DiskImageDetails::Ewf(Box::new(reader.image_metadata()?)),
