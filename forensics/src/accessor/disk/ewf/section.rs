@@ -99,7 +99,10 @@ pub(super) fn read_sections<R: Read + Seek>(reader: &mut R) -> AccessorResult<Ve
     let mut offset: u64 = 13;
     let descriptor_length = 76;
 
-    let max_sections = 4096;
+    // The larger the disk image the more sections there are
+    // ~680 GB disk image is ~4096 sections
+    // Max limit of 1 million should be plenty
+    let max_sections = 1000000;
     loop {
         if sections.len() >= max_sections {
             return Err(AccessorError::volume(
@@ -392,5 +395,22 @@ mod tests {
 
         let err = read_sections(&mut reader).unwrap_err();
         assert!(volume_reason::<Vec<super::EwfSection>>(Err(err)).contains("next or done"));
+    }
+
+    #[test]
+    fn test_read_sections_allows_long_chain() {
+        let count = 5000_u64;
+        let mut offset = 13;
+        let mut descriptors = Vec::new();
+
+        for _ in 0..count {
+            descriptors.push(descriptor("sectors", offset + 76, 76));
+            offset += 76;
+        }
+        descriptors.push(descriptor("done", offset, 0));
+
+        let sections = read_sections(&mut segment(&descriptors)).unwrap();
+        assert_eq!(sections.len(), 5001);
+        assert_eq!(sections.last().unwrap().kind, EwfSectionKind::Done);
     }
 }
