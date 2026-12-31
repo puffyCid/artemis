@@ -1,3 +1,5 @@
+use tracing::debug;
+
 use crate::{
     accessor::{
         disk::{ewf::checksum::ewf_adler32, inspect::read_at},
@@ -117,6 +119,11 @@ pub(super) fn read_sections<R: Read + Seek>(reader: &mut R) -> AccessorResult<Ve
 
         let data = read_at(reader, offset, descriptor_length as usize)?;
         let section = parse_section(&data, offset)?;
+        debug!(
+            "Got EWF section {:?} with size {}",
+            section.kind, section.size
+        );
+
         check_section_bounds(&section, file_length)?;
 
         let end = section.kind.is_end();

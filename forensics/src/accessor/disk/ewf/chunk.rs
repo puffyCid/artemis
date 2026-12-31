@@ -16,7 +16,7 @@ use miniz_oxide::inflate::{
     },
 };
 use std::io::{Read, Seek};
-use tracing::warn;
+use tracing::{debug, warn};
 
 /// Read one chunk and extract the guest data
 ///
@@ -57,6 +57,11 @@ fn decode_chunk(data: &[u8], location: &ChunkLocation) -> AccessorResult<Vec<u8>
     })?;
 
     if location.compressed {
+        debug!(
+            "Attempting to inflate chunk with decompress size '{guest_size}' at offset {}. Compressed size is {}",
+            location.offset,
+            data.len()
+        );
         return inflate_chunk(data, guest_size);
     }
 

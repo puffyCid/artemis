@@ -1428,7 +1428,10 @@ mod tests {
         },
     };
     use common::files::EntryKind;
-    use std::path::PathBuf;
+    use std::{
+        fs::{create_dir_all, remove_file, write},
+        path::PathBuf,
+    };
 
     fn test_image() -> PathBuf {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -2309,5 +2312,134 @@ mod tests {
             err,
             AccessorError::Volume { reason, .. } if reason.contains("first segment")
         ));
+    }
+
+    #[test]
+    fn test_cache_is_reused() {
+        let source = ewf_source(ewf_ftk_image());
+        assert!(source.cache.get().is_none());
+
+        let first = source.cache().unwrap();
+        let second = source.cache().unwrap();
+        assert!(std::ptr::eq(first, second));
+
+        let inspection = source.inspect().unwrap();
+        assert_eq!(inspection.partitions, first.inspection.partitions);
+    }
+
+    #[test]
+    fn test_cache_failed_inspect_is_not_stored() {
+        let source = ewf_source(test_image());
+
+        assert!(source.inspect().is_err());
+        assert!(source.cache.get().is_none());
+    }
+
+    #[test]
+    fn test_cache_ntfs_opens_on_first_use() {
+        let source = ewf_source(ewf_ftk_image());
+        let cache = source.cache().unwrap();
+        assert!(cache.ext4.is_empty());
+        assert!(cache.ntfs["Partition0"].get().is_none());
+
+        let found = source.globfs(&path("hello"), "*.txt").unwrap();
+        let cached = cache.ntfs["Partition0"].get().unwrap();
+
+        let handle = found[0].handle.as_file().unwrap();
+        assert_eq!(source.read_file_handle(handle).unwrap(), b"hello world\n");
+        assert_eq!(source.read_file_handle(handle).unwrap(), b"hello world\n");
+
+        let partition = &cache.inspection.partitions[0].partition;
+        assert!(std::ptr::eq(cached, source.ntfs_fs(partition).unwrap()));
+    }
+
+    #[test]
+    fn test_cache_ext4_opens_on_first_use() {
+        let source = ewf_source(ewf_single_image());
+        let cache = source.cache().unwrap();
+        assert!(cache.ntfs.is_empty());
+        assert!(cache.ext4["Partition0"].get().is_none());
+
+        source.read_dir(&path("Partition0:")).unwrap();
+        let cached = cache.ext4["Partition0"].get().unwrap();
+
+        let partition = &cache.inspection.partitions[0].partition;
+        assert!(std::ptr::eq(cached, source.ext4_fs(partition).unwrap()));
+    }
+
+    #[test]
+    fn test_cache_rejects_wrong_filesystem() {
+        let source = ewf_source(ewf_ftk_image());
+        let inspection = source.inspect().unwrap();
+        let partition = &inspection.partitions[0].partition;
+
+        let err = source.ext4_details(partition).unwrap_err();
+        assert!(matches!(err, AccessorError::NotFound { .. }));
+    }
+
+    #[test]
+    fn test_cache_shared_readers() {
+        let source = ewf_source(ewf_ftk_image());
+        let file = path("Partition0:hello\\hello world.txt");
+
+        let mut first = source.open_reader(&file).unwrap();
+        let mut second = source.open_reader(&file).unwrap();
+
+        let mut bytes = Vec::new();
+        second.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"hello world\n");
+
+        assert_eq!(source.read_file(&file).unwrap(), b"hello world\n");
+
+        drop(source);
+        let mut bytes = Vec::new();
+        first.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"hello world\n");
+    }
+
+    #[test]
+    fn test_cache_multiple_ntfs_partitions() {
+        let first = std::fs::read(test_image()).unwrap();
+        let mut second = first.clone();
+        let content = b"hello world\n";
+        let offset = second
+            .windows(content.len())
+            .position(|window| window == content)
+            .unwrap();
+        second[offset..offset + content.len()].copy_from_slice(b"other world\n");
+
+        let sectors = first.len().div_ceil(512);
+        let mut disk = vec![0_u8; 512 * (1 + sectors * 2)];
+        disk[510..512].copy_from_slice(&[0x55, 0xaa]);
+        for (slot, image) in [first, second].iter().enumerate() {
+            let start = 1 + sectors * slot;
+            let entry = 446 + slot * 16;
+            disk[entry + 4] = 0x07;
+            disk[entry + 8..entry + 12].copy_from_slice(&(start as u32).to_le_bytes());
+            disk[entry + 12..entry + 16].copy_from_slice(&(sectors as u32).to_le_bytes());
+            disk[start * 512..start * 512 + image.len()].copy_from_slice(image);
+        }
+
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tmp");
+        create_dir_all(&dir).unwrap();
+        let image = dir.join("two_ntfs_partitions.raw");
+        write(&image, disk).unwrap();
+
+        let source = source(&image);
+        let found = source.globfs(&path("hello"), "*.txt").unwrap();
+        assert_eq!(found.len(), 2);
+
+        let cache = source.cache().unwrap();
+        assert!(cache.ntfs["Partition0"].get().is_some());
+        assert!(cache.ntfs["Partition1"].get().is_some());
+
+        let one = found[0].handle.as_file().unwrap();
+        let two = found[1].handle.as_file().unwrap();
+        assert_eq!(source.read_file_handle(one).unwrap(), b"hello world\n");
+        assert_eq!(source.read_file_handle(two).unwrap(), b"other world\n");
+        assert_eq!(source.read_file_handle(one).unwrap(), b"hello world\n");
+
+        drop(source);
+        remove_file(image).unwrap();
     }
 }

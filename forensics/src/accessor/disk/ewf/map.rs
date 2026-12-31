@@ -11,7 +11,7 @@ use std::{
     fs::File,
     io::{Read, Seek},
 };
-use tracing::warn;
+use tracing::{debug, warn};
 
 /// Parsed EWF table section entry values. Points to guest data chunks
 ///
@@ -92,6 +92,8 @@ impl EwfChunkMap {
                 "EWF tables describe {next_chunk} chunks but the volume has {chunk_count}"
             )));
         }
+
+        debug!("{} segments have {} total runs", segments.len(), runs.len());
 
         Ok(EwfChunkMap {
             runs,

@@ -23,6 +23,7 @@ use miniz_oxide::inflate::{
 };
 use serde::Serialize;
 use std::{collections::HashMap, fs::File};
+use tracing::debug;
 
 /// Metadata associated with the EWF disk image
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -176,6 +177,8 @@ fn inflate_header(body: &[u8]) -> AccessorResult<Vec<u8>> {
 
     // We don't know the decompress size. So we cap at 1MB
     let max_size = 1024 * 1024;
+
+    debug!("Decompressing {} bytes into {max_size} buffer", body.len());
     let mut output = vec![0_u8; max_size];
     let flags = TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
 
