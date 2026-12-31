@@ -29,7 +29,7 @@ pub(super) fn read_chunk<R: Read + Seek>(
     let read_length = if location.compressed {
         location
             .stored_size
-            .min(max_compressed_size(location.guest_size))
+            .min(max_compressed_size(location.chunk_size))
     } else {
         let raw_length = location.guest_size + checksum_length;
         if location.stored_size < raw_length {
@@ -56,8 +56,12 @@ fn decode_chunk(data: &[u8], location: &ChunkLocation) -> AccessorResult<Vec<u8>
         AccessorError::volume(format!("EWF chunk size does not fit in usize: {err}"))
     })?;
 
+    let chunk_size = usize::try_from(location.chunk_size).map_err(|err| {
+        AccessorError::volume(format!("EWF chunk size does not fit in usize: {err}"))
+    })?;
+
     trace!(
-        "Decoding chunk in segment {} at offset {}. Compressed {}. Read size {}. Guest size {guest_size}",
+        "Decoding chunk in segment {} at offset {}. Compressed {}. Read size {}. Guest size {guest_size}. Chunk size: {chunk_size}",
         location.segment + 1,
         location.offset,
         location.compressed,
@@ -65,27 +69,36 @@ fn decode_chunk(data: &[u8], location: &ChunkLocation) -> AccessorResult<Vec<u8>
     );
 
     if location.compressed {
-        return inflate_chunk(data, guest_size);
+        return inflate_chunk(data, guest_size, chunk_size);
     }
 
     raw_chunk(data, guest_size)
 }
 
 /// Decompress zlib compressed guest data
-fn inflate_chunk(data: &[u8], guest_size: usize) -> AccessorResult<Vec<u8>> {
-    let mut output = vec![0_u8; guest_size];
+fn inflate_chunk(data: &[u8], guest_size: usize, chunk_size: usize) -> AccessorResult<Vec<u8>> {
+    if guest_size > chunk_size {
+        return Err(AccessorError::volume(format!(
+            "EWF chunk guest size {guest_size} is larger than the chunk size {chunk_size}"
+        )));
+    }
+
+    let mut output = vec![0_u8; chunk_size];
     let flags = TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
     let mut decompressor = DecompressorOxide::new();
     let (status, _read, written) = decompress(&mut decompressor, data, &mut output, 0, flags);
 
     match status {
-        TINFLStatus::Done if written == guest_size => Ok(output),
-        TINFLStatus::Adler32Mismatch if written == guest_size => {
-            warn!("EWF checksum mismatch for compressed chunk. Using the decompressed data");
+        TINFLStatus::Done | TINFLStatus::Adler32Mismatch if written >= guest_size => {
+            if status == TINFLStatus::Adler32Mismatch {
+                warn!("EWF checksum mismatch for compressed chunk. Using the decompressed data");
+            }
+
+            output.truncate(guest_size);
             Ok(output)
         }
         TINFLStatus::HasMoreOutput => Err(AccessorError::volume(format!(
-            "EWF chunk decompresses to more than {guest_size} bytes"
+            "EWF chunk decompresses to more than {chunk_size} bytes"
         ))),
         TINFLStatus::NeedsMoreInput | TINFLStatus::FailedCannotMakeProgress => {
             Err(AccessorError::volume("EWF compressed chunk is truncated"))
@@ -177,6 +190,7 @@ mod tests {
             offset: 0,
             stored_size,
             guest_size,
+            chunk_size: guest_size,
             compressed,
         }
     }
@@ -290,5 +304,17 @@ mod tests {
 
         let err = read_chunk(&mut Cursor::new(plain), &location).unwrap_err();
         assert!(volume_reason::<Vec<u8>>(Err(err)).contains("Wanted"));
+    }
+
+    #[test]
+    fn test_inflate_last_chunk_padding() {
+        let mut plain = guest_data();
+        plain.extend_from_slice(&[0_u8; 128]);
+        let stored = compress_to_vec_zlib(&plain, 6);
+        let mut location = memory_location(true, stored.len() as u64, 4096);
+        location.chunk_size = plain.len() as u64;
+
+        let data = read_chunk(&mut Cursor::new(stored), &location).unwrap();
+        assert_eq!(data, plain[..4096]);
     }
 }

@@ -1206,6 +1206,7 @@ impl DiskSource {
             .get(&partition.id)
             .ok_or_else(|| AccessorError::not_found(&partition.id))?;
 
+        // Return the cached filesystem reader if available
         if let Some(filesystem) = value.get() {
             return Ok(filesystem);
         };
@@ -1225,6 +1226,7 @@ impl DiskSource {
             .get(&partition.id)
             .ok_or_else(|| AccessorError::not_found(&partition.id))?;
 
+        // Return the cached filesystem reader if available
         if let Some(filesystem) = value.get() {
             return Ok(filesystem);
         };

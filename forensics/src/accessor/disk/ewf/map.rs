@@ -45,6 +45,8 @@ pub(super) struct ChunkLocation {
     pub(super) stored_size: u64,
     /// Bytes of guest data after decompressing the data
     pub(super) guest_size: u64,
+    /// Chunk size from the volume
+    pub(super) chunk_size: u64,
     /// If the chunk is compressed with zlib
     pub(super) compressed: bool,
 }
@@ -205,6 +207,7 @@ impl EwfChunkMap {
             offset: entry.offset,
             stored_size: end - entry.offset,
             guest_size,
+            chunk_size: self.chunk_size,
             compressed: entry.compressed,
         })
     }
@@ -359,6 +362,7 @@ mod tests {
                 offset: 2092,
                 stored_size: 219,
                 guest_size: 32768,
+                chunk_size: 32768,
                 compressed: true,
             }
         );
@@ -374,6 +378,7 @@ mod tests {
                 offset: 37867308,
                 stored_size: 191,
                 guest_size: 18944,
+                chunk_size: 32768,
                 compressed: true,
             }
         );
@@ -401,6 +406,7 @@ mod tests {
                 offset: 1217,
                 stored_size: 32772,
                 guest_size: 32768,
+                chunk_size: 32768,
                 compressed: false,
             }
         );
@@ -412,6 +418,7 @@ mod tests {
                 offset: 1217 + 12 * 32772,
                 stored_size: 4612,
                 guest_size: 4608,
+                chunk_size: 32768,
                 compressed: false,
             }
         );
