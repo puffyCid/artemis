@@ -27,6 +27,7 @@ pub(crate) fn files_output_name(source: &str) -> &'static str {
         Ok(Scheme::Qcow) => "files_qcow",
         Ok(Scheme::Ext4) => "files_ext4",
         Ok(Scheme::Vhdx) => "files_vhdx",
+        Ok(Scheme::Ewf) => "files_ewf",
         Err(_err) => "files",
     }
 }
@@ -94,8 +95,10 @@ mod tests {
 
         assert_eq!(files_output_name("host:"), "files_host");
         assert_eq!(files_output_name(""), "files");
+
         assert_eq!(files_output_name("not-a-source"), "files");
         assert_eq!(files_output_name("raw:/tmp/image.raw"), "files_raw");
+        assert_eq!(files_output_name("ewf:/tmp/image.E01"), "files_ewf");
     }
 
     #[test]

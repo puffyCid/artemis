@@ -137,6 +137,12 @@ mod tests {
         path
     }
 
+    fn ewf_image() -> PathBuf {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("../forensics/tests/test_data/disks/ewf/split/ntfs-ftk-split.E01");
+        path
+    }
+
     #[test]
     fn test_run_disk_commands() {
         let source = format!("raw:{}", test_image().display());
@@ -244,6 +250,75 @@ mod tests {
                 },
             },
             output("disk_cli_relative"),
+        );
+    }
+
+    #[test]
+    fn test_run_disk_ewf_commands() {
+        let source = format!("ewf:{}", ewf_image().display());
+        let _ = fs::remove_dir_all("./tmp/disk_cli_ewf");
+
+        let commands = [
+            DiskCommands::Partition {
+                source: source.clone(),
+                output: super::DiskOutput {
+                    output_dir: String::from("./tmp"),
+                    compress: false,
+                },
+            },
+            DiskCommands::Bootloader {
+                source: source.clone(),
+                output: super::DiskOutput {
+                    output_dir: String::from("./tmp"),
+                    compress: false,
+                },
+            },
+            DiskCommands::Filesystem {
+                source: source.clone(),
+                output: super::DiskOutput {
+                    output_dir: String::from("./tmp"),
+                    compress: false,
+                },
+            },
+            DiskCommands::Image {
+                source,
+                output: super::DiskOutput {
+                    output_dir: String::from("./tmp"),
+                    compress: false,
+                },
+            },
+        ];
+
+        for command in &commands {
+            run_disk(command, output("disk_cli_ewf"));
+        }
+
+        json_contains("disk_cli_ewf", "disk_partition_", "Partition0");
+        json_contains("disk_cli_ewf", "disk_partition_", "\"format\":\"ewf\"");
+        json_contains("disk_cli_ewf", "disk_partition_", "\"image_size\":8000000");
+        json_contains("disk_cli_ewf", "disk_partition_", "\"filesystem\":\"ntfs\"");
+
+        json_contains("disk_cli_ewf", "disk_boot_", "\"boot_type\":\"none\"");
+        json_contains(
+            "disk_cli_ewf",
+            "disk_filesystem_",
+            "\"volume_name\":\"test\"",
+        );
+
+        json_contains("disk_cli_ewf", "disk_image_", "\"format\":\"Ewf\"");
+        json_contains("disk_cli_ewf", "disk_image_", "\"file_size\":8011279");
+        json_contains("disk_cli_ewf", "disk_image_", "\"virtual_size\":8000000");
+
+        json_contains("disk_cli_ewf", "disk_image_", "\"examiner\":\"PuffyCid\"");
+        json_contains(
+            "disk_cli_ewf",
+            "disk_image_",
+            "\"md5\":\"559bbb1cf89c971519e80aa5ab36758e\"",
+        );
+        json_contains(
+            "disk_cli_ewf",
+            "disk_image_",
+            "\"sha1\":\"e56604e1ab2f88b4bd3c4c23c0067740c245800d\"",
         );
     }
 }

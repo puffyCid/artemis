@@ -1,5 +1,6 @@
 use crate::accessor::disk::{
-    format::DiskFormat, qcow::reader::QcowImageMetadata, vhdx::reader::VhdxImageMetadata,
+    ewf::info::EwfImageMetadata, format::DiskFormat, qcow::reader::QcowImageMetadata,
+    vhdx::reader::VhdxImageMetadata,
 };
 use serde::Serialize;
 
@@ -24,4 +25,6 @@ pub(crate) enum DiskImageDetails {
     Qcow(QcowImageMetadata),
     /// VHDX metadata
     Vhdx(VhdxImageMetadata),
+    /// EWF metadata
+    Ewf(Box<EwfImageMetadata>),
 }

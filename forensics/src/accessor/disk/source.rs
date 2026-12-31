@@ -37,10 +37,12 @@ use crate::{
 };
 use common::files::EntryKind;
 use std::{
+    cell::OnceCell,
+    collections::HashMap,
     io::{Read, Seek},
     path::PathBuf,
 };
-use tracing::info;
+use tracing::{debug, info};
 
 /// The opened disk image
 #[derive(Debug)]
@@ -51,9 +53,12 @@ pub(crate) struct DiskSource {
     path: PathBuf,
     /// Max file size we read into memory
     max_read_size: Option<u64>,
+    /// Opened filesystem cache
+    cache: OnceCell<DiskCache>,
 }
 
 /// Layout of a disk image source
+#[derive(Debug, Clone)]
 pub(crate) struct DiskInspection {
     /// Partitions layout and image size
     pub(crate) layout: DiskLayout,
@@ -61,6 +66,17 @@ pub(crate) struct DiskInspection {
     pub(crate) partitions: Vec<IdentifiedPartition>,
     /// Disk format type
     pub(crate) format: DiskFormat,
+}
+
+/// Cache used when opening a disk image
+#[derive(Debug)]
+struct DiskCache {
+    /// Partition layout identified
+    inspection: DiskInspection,
+    /// Opened NTFS filesystem
+    ntfs: HashMap<String, OnceCell<NtfsFs<PartitionReader<DiskReader>>>>,
+    /// Opened EXT4 filesystem
+    ext4: HashMap<String, OnceCell<Ext4Fs<PartitionReader<DiskReader>>>>,
 }
 
 /// Drive letter used when opening NTFS volumes inside disk images
@@ -79,6 +95,7 @@ impl DiskSource {
             format,
             path,
             max_read_size: config.max_read_size,
+            cache: OnceCell::new(),
         })
     }
 
@@ -89,16 +106,7 @@ impl DiskSource {
 
     /// Inspect and get basic metadata about the disk image
     pub(crate) fn inspect(&self) -> AccessorResult<DiskInspection> {
-        let mut reader = self.open_disk()?;
-        let sector_size = reader.logical_sector_size();
-        let layout = inspect_disk(&mut reader, sector_size)?;
-
-        let partitions = identify_disk(&mut reader, &layout)?;
-        Ok(DiskInspection {
-            layout,
-            partitions,
-            format: self.format,
-        })
+        Ok(self.cache()?.inspection.clone())
     }
 
     /// Metadata for the disk image
@@ -108,13 +116,13 @@ impl DiskSource {
 
     /// Read NTFS volume details for one partition
     pub(crate) fn ntfs_details(&self, partition: &DiskPartition) -> AccessorResult<NtfsDetails> {
-        let filesystem = open_ntfs(self.open_disk()?, partition)?;
+        let filesystem = self.ntfs_fs(partition)?;
         filesystem.volume.ntfs_details()
     }
 
     /// Read EXT4 volume details for one partition
     pub(crate) fn ext4_details(&self, partition: &DiskPartition) -> AccessorResult<Ext4Details> {
-        let filesystem = open_ext4(self.open_disk()?, partition)?;
+        let filesystem = self.ext4_fs(partition)?;
         filesystem.volume.ext4_details()
     }
 
@@ -478,7 +486,7 @@ impl DiskSource {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
                 // Open the NTFS filesystem
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let image = self.path.clone();
                 let format = self.format;
                 let partition_id = partition.partition.id.clone();
@@ -503,7 +511,7 @@ impl DiskSource {
                 filesystem.walk_labeled(inner, options, manager, rule, evidence, paths)
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let image = self.path.clone();
                 let format = self.format;
                 let partition_id = partition.partition.id.clone();
@@ -542,11 +550,11 @@ impl DiskSource {
     ) -> AccessorResult<Vec<u8>> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 filesystem.read_file(inner, self.max_read_size)
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 filesystem.read_file(inner, self.max_read_size)
             }
             FilesystemKind::Bitlocker | FilesystemKind::Unknown => Err(unsupported(partition)),
@@ -561,7 +569,7 @@ impl DiskSource {
     ) -> AccessorResult<Vec<DirEntry>> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let entries = filesystem.read_dir(inner)?;
 
                 entries
@@ -570,7 +578,7 @@ impl DiskSource {
                     .collect()
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let entries = filesystem.read_dir(inner)?;
 
                 entries
@@ -590,7 +598,7 @@ impl DiskSource {
     ) -> AccessorResult<EntryStat> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let stat = filesystem.stat(inner)?;
                 let filesystem_path = ntfs_filesystem_path(&stat.meta.full_path);
 
@@ -607,7 +615,7 @@ impl DiskSource {
                 })
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let stat = filesystem.stat(inner)?;
                 let filesystem_path = ext4_filesystem_path(&stat.meta.full_path);
 
@@ -636,7 +644,7 @@ impl DiskSource {
     ) -> AccessorResult<Vec<GlobMatch>> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let found = filesystem.globfs(inner, pattern)?;
 
                 found
@@ -645,7 +653,7 @@ impl DiskSource {
                     .collect()
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let found = filesystem.globfs(inner, pattern)?;
 
                 found
@@ -881,7 +889,7 @@ impl DiskSource {
 
         let stat = match (partition.filesystem, entry) {
             (FilesystemKind::Ntfs, DiskEntryRef::Ntfs(file_ref)) => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
 
                 // Construct the NTFS `FileHandle` via the `file_ref` value
                 let handle = FileHandle::new(FileLocator::Ntfs {
@@ -893,7 +901,7 @@ impl DiskSource {
                 filesystem.stat_handle(&handle)?
             }
             (FilesystemKind::Ext4, DiskEntryRef::Ext4(entry)) => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
 
                 // Construct the EXT4 `FileHandle` via the `entry` value
                 let handle = FileHandle::new(FileLocator::Ext4 {
@@ -949,7 +957,7 @@ impl DiskSource {
 
         match (partition.filesystem, entry) {
             (FilesystemKind::Ntfs, DiskEntryRef::Ntfs(file_ref)) => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
 
                 // Construct the NTFS `FileHandle` via the `file_ref` value
                 let handle = FileHandle::new(FileLocator::Ntfs {
@@ -961,7 +969,7 @@ impl DiskSource {
                 filesystem.read_handle(&handle, self.max_read_size)
             }
             (FilesystemKind::Ext4, DiskEntryRef::Ext4(entry)) => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
 
                 // Construct the EXT4 `FileHandle` via the `entry` value
                 let handle = FileHandle::new(FileLocator::Ext4 {
@@ -995,7 +1003,7 @@ impl DiskSource {
 
         match (partition.filesystem, entry) {
             (FilesystemKind::Ntfs, DiskEntryRef::Ntfs(dir_ref)) => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
 
                 // Construct the NTFS `DirHandle` via the `file_ref` value
                 let handle = DirHandle::new(DirLocator::Ntfs {
@@ -1011,7 +1019,7 @@ impl DiskSource {
                     .collect()
             }
             (FilesystemKind::Ext4, DiskEntryRef::Ext4(entry)) => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
 
                 // Construct the EXT4 `DirHandle` via the `entry` value
                 let handle = DirHandle::new(DirLocator::Ext4 {
@@ -1042,13 +1050,13 @@ impl DiskSource {
     ) -> AccessorResult<AccessorReader> {
         match partition.filesystem {
             FilesystemKind::Ntfs => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
                 let reader = filesystem.reader(inner)?;
 
                 Ok(self.with_disk_location(reader, &partition.partition.id, &inner.display()))
             }
             FilesystemKind::Ext4 => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
                 let reader = filesystem.reader(inner)?;
 
                 Ok(self.with_disk_location(reader, &partition.partition.id, &inner.display()))
@@ -1078,7 +1086,7 @@ impl DiskSource {
 
         match (partition.filesystem, entry) {
             (FilesystemKind::Ntfs, DiskEntryRef::Ntfs(file_ref)) => {
-                let filesystem = open_ntfs(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ntfs_fs(&partition.partition)?;
 
                 // Construct the NTFS `FileHandle` via the `file_ref` value
                 let handle = FileHandle::new(FileLocator::Ntfs {
@@ -1092,7 +1100,7 @@ impl DiskSource {
                 Ok(self.with_disk_location(reader, &partition.partition.id, filesystem_path))
             }
             (FilesystemKind::Ext4, DiskEntryRef::Ext4(entry)) => {
-                let filesystem = open_ext4(self.open_disk()?, &partition.partition)?;
+                let filesystem = self.ext4_fs(&partition.partition)?;
 
                 // Construct the EXT4 `FileHandle` via the `entry` value
                 let handle = FileHandle::new(FileLocator::Ext4 {
@@ -1132,6 +1140,99 @@ impl DiskSource {
         ));
 
         reader
+    }
+
+    /// Return the disk cache. If we do not have initialized cache then we open the disk image
+    fn cache(&self) -> AccessorResult<&DiskCache> {
+        if let Some(cache) = self.cache.get() {
+            return Ok(cache);
+        };
+
+        let mut reader = self.open_disk()?;
+        let sector_size = reader.logical_sector_size();
+        let layout = inspect_disk(&mut reader, sector_size)?;
+        let partitions = identify_disk(&mut reader, &layout)?;
+
+        debug!(
+            "Disk layout {:?} with {} partitions. Image size: {}. Sector size: {sector_size}",
+            layout.table,
+            partitions.len(),
+            layout.image_size
+        );
+        let mut ntfs = HashMap::new();
+        let mut ext4 = HashMap::new();
+        for partition in &partitions {
+            debug!(
+                "{} at offset {} with length {} has filesystem {:?}",
+                partition.partition.id,
+                partition.partition.byte_offset,
+                partition.partition.byte_length,
+                partition.filesystem
+            );
+            let id = partition.partition.id.clone();
+
+            match partition.filesystem {
+                FilesystemKind::Ntfs => {
+                    ntfs.insert(id, OnceCell::new());
+                }
+                FilesystemKind::Ext4 => {
+                    ext4.insert(id, OnceCell::new());
+                }
+                FilesystemKind::Bitlocker | FilesystemKind::Unknown => {}
+            }
+        }
+
+        let inspection = DiskInspection {
+            layout,
+            partitions,
+            format: self.format,
+        };
+
+        Ok(self.cache.get_or_init(|| DiskCache {
+            inspection,
+            ntfs,
+            ext4,
+        }))
+    }
+
+    /// Return the NTFS filesystem for the provided partition
+    fn ntfs_fs(
+        &self,
+        partition: &DiskPartition,
+    ) -> AccessorResult<&NtfsFs<PartitionReader<DiskReader>>> {
+        let value = self
+            .cache()?
+            .ntfs
+            .get(&partition.id)
+            .ok_or_else(|| AccessorError::not_found(&partition.id))?;
+
+        // Return the cached filesystem reader if available
+        if let Some(filesystem) = value.get() {
+            return Ok(filesystem);
+        };
+
+        let filesystem = open_ntfs(self.open_disk()?, partition)?;
+        Ok(value.get_or_init(|| filesystem))
+    }
+
+    /// Return the EXT4 filesystem for the provided partition
+    fn ext4_fs(
+        &self,
+        partition: &DiskPartition,
+    ) -> AccessorResult<&Ext4Fs<PartitionReader<DiskReader>>> {
+        let value = self
+            .cache()?
+            .ext4
+            .get(&partition.id)
+            .ok_or_else(|| AccessorError::not_found(&partition.id))?;
+
+        // Return the cached filesystem reader if available
+        if let Some(filesystem) = value.get() {
+            return Ok(filesystem);
+        };
+
+        let filesystem = open_ext4(self.open_disk()?, partition)?;
+        Ok(value.get_or_init(|| filesystem))
     }
 }
 
@@ -1326,6 +1427,7 @@ mod tests {
                 format::DiskFormat,
                 identify::FilesystemKind,
                 inspect::{PartitionKind, PartitionTableKind},
+                metadata::DiskImageDetails,
             },
             entry::{
                 handle::{DirHandle, FileHandle, ItemHandle},
@@ -1341,7 +1443,10 @@ mod tests {
         },
     };
     use common::files::EntryKind;
-    use std::path::PathBuf;
+    use std::{
+        fs::{create_dir_all, remove_file, write},
+        path::PathBuf,
+    };
 
     fn test_image() -> PathBuf {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -1425,6 +1530,22 @@ mod tests {
 
     fn vhdx_source() -> DiskSource {
         DiskSource::open(&AccessorConfig::default(), DiskFormat::Vhdx, vhdx_image()).unwrap()
+    }
+
+    fn ewf_ftk_image() -> PathBuf {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/test_data/disks/ewf/split/ntfs-ftk-split.E01");
+        path
+    }
+
+    fn ewf_single_image() -> PathBuf {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/test_data/disks/ewf/test.E01");
+        path
+    }
+
+    fn ewf_source(path: PathBuf) -> DiskSource {
+        DiskSource::open(&AccessorConfig::default(), DiskFormat::Ewf, path).unwrap()
     }
 
     #[test]
@@ -2099,5 +2220,241 @@ mod tests {
         assert!(matches!(inspection.layout.table, PartitionTableKind::None));
         assert_eq!(inspection.partitions.len(), 1);
         assert_eq!(inspection.partitions[0].filesystem, FilesystemKind::Ntfs);
+    }
+
+    #[test]
+    fn test_inspect_ewf_ntfs() {
+        let inspection = ewf_source(ewf_ftk_image()).inspect().unwrap();
+        assert_eq!(inspection.format, DiskFormat::Ewf);
+        assert_eq!(inspection.layout.image_size, 8_000_000);
+        assert_eq!(inspection.layout.logical_sector_size, 512);
+        assert!(matches!(inspection.layout.table, PartitionTableKind::None));
+        assert_eq!(inspection.partitions.len(), 1);
+        assert_eq!(inspection.partitions[0].filesystem, FilesystemKind::Ntfs);
+        assert!(matches!(
+            inspection.partitions[0].partition.kind,
+            PartitionKind::NtfsImage
+        ));
+    }
+
+    #[test]
+    fn test_read_file_ewf_ntfs() {
+        let bytes = ewf_source(ewf_ftk_image())
+            .read_file(&path("Partition0:hello\\hello world.txt"))
+            .unwrap();
+        assert_eq!(bytes, b"hello world\n");
+    }
+
+    #[test]
+    fn test_read_dir_ewf_display_path() {
+        let image = ewf_ftk_image();
+        let entries = ewf_source(image.clone()).read_dir(&path("")).unwrap();
+        assert_eq!(entries.len(), 1);
+
+        let expected = format!("ewf:{}!Partition0", image.display());
+        assert_eq!(entries[0].meta.display_path, expected);
+    }
+
+    #[test]
+    fn test_glob_ewf_ntfs() {
+        let found = ewf_source(ewf_ftk_image())
+            .globfs(&path("hello"), "*.txt")
+            .unwrap();
+
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].meta.full_path, "hello\\hello world.txt");
+        assert!(found[0].meta.display_path.contains("ewf:"));
+        assert!(found[0].meta.display_path.contains("Partition0:"));
+    }
+
+    #[test]
+    fn test_ewf_image_metadata() {
+        let image = ewf_source(ewf_ftk_image()).image().unwrap();
+
+        assert_eq!(image.format, DiskFormat::Ewf);
+        assert_eq!(image.file_size, 8011279);
+        assert_eq!(image.virtual_size, 8000000);
+
+        let DiskImageDetails::Ewf(details) = image.details else {
+            panic!("expected EWF metadata");
+        };
+
+        assert_eq!(details.examiner.as_deref(), Some("PuffyCid"));
+        assert_eq!(
+            details.md5.as_deref(),
+            Some("559bbb1cf89c971519e80aa5ab36758e")
+        );
+    }
+
+    #[test]
+    fn test_inspect_ewf_gpt_ext4() {
+        let inspection = ewf_source(ewf_single_image()).inspect().unwrap();
+
+        assert_eq!(inspection.format, DiskFormat::Ewf);
+        assert_eq!(inspection.layout.image_size, 1000000000);
+        assert_eq!(inspection.layout.logical_sector_size, 512);
+        assert!(matches!(
+            inspection.layout.table,
+            PartitionTableKind::Gpt { .. }
+        ));
+        assert_eq!(inspection.partitions.len(), 1);
+        assert_eq!(inspection.partitions[0].partition.byte_offset, 1048576);
+        assert_eq!(inspection.partitions[0].partition.byte_length, 998244352);
+        assert_eq!(inspection.partitions[0].filesystem, FilesystemKind::Ext4);
+    }
+
+    #[test]
+    fn test_open_ewf_rejects_raw_image() {
+        let source =
+            DiskSource::open(&AccessorConfig::default(), DiskFormat::Ewf, test_image()).unwrap();
+        let err = source.inspect().unwrap_err();
+
+        assert!(matches!(
+            err,
+            AccessorError::Volume { reason, .. } if reason == "EWF source must be the first segment with extension .E01, found .raw"
+        ));
+    }
+
+    #[test]
+    fn test_open_ewf_rejects_later_segment() {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/test_data/disks/ewf/split/ntfs-ftk-split.E02");
+
+        let source = DiskSource::open(&AccessorConfig::default(), DiskFormat::Ewf, path).unwrap();
+        let err = source.inspect().unwrap_err();
+
+        assert!(matches!(
+            err,
+            AccessorError::Volume { reason, .. } if reason.contains("first segment")
+        ));
+    }
+
+    #[test]
+    fn test_cache_is_reused() {
+        let source = ewf_source(ewf_ftk_image());
+        assert!(source.cache.get().is_none());
+
+        let first = source.cache().unwrap();
+        let second = source.cache().unwrap();
+        assert!(std::ptr::eq(first, second));
+
+        let inspection = source.inspect().unwrap();
+        assert_eq!(inspection.partitions, first.inspection.partitions);
+    }
+
+    #[test]
+    fn test_cache_failed_inspect_is_not_stored() {
+        let source = ewf_source(test_image());
+
+        assert!(source.inspect().is_err());
+        assert!(source.cache.get().is_none());
+    }
+
+    #[test]
+    fn test_cache_ntfs_opens_on_first_use() {
+        let source = ewf_source(ewf_ftk_image());
+        let cache = source.cache().unwrap();
+        assert!(cache.ext4.is_empty());
+        assert!(cache.ntfs["Partition0"].get().is_none());
+
+        let found = source.globfs(&path("hello"), "*.txt").unwrap();
+        let cached = cache.ntfs["Partition0"].get().unwrap();
+
+        let handle = found[0].handle.as_file().unwrap();
+        assert_eq!(source.read_file_handle(handle).unwrap(), b"hello world\n");
+        assert_eq!(source.read_file_handle(handle).unwrap(), b"hello world\n");
+
+        let partition = &cache.inspection.partitions[0].partition;
+        assert!(std::ptr::eq(cached, source.ntfs_fs(partition).unwrap()));
+    }
+
+    #[test]
+    fn test_cache_ext4_opens_on_first_use() {
+        let source = ewf_source(ewf_single_image());
+        let cache = source.cache().unwrap();
+        assert!(cache.ntfs.is_empty());
+        assert!(cache.ext4["Partition0"].get().is_none());
+
+        source.read_dir(&path("Partition0:")).unwrap();
+        let cached = cache.ext4["Partition0"].get().unwrap();
+
+        let partition = &cache.inspection.partitions[0].partition;
+        assert!(std::ptr::eq(cached, source.ext4_fs(partition).unwrap()));
+    }
+
+    #[test]
+    fn test_cache_rejects_wrong_filesystem() {
+        let source = ewf_source(ewf_ftk_image());
+        let inspection = source.inspect().unwrap();
+        let partition = &inspection.partitions[0].partition;
+
+        let err = source.ext4_details(partition).unwrap_err();
+        assert!(matches!(err, AccessorError::NotFound { .. }));
+    }
+
+    #[test]
+    fn test_cache_shared_readers() {
+        let source = ewf_source(ewf_ftk_image());
+        let file = path("Partition0:hello\\hello world.txt");
+
+        let mut first = source.open_reader(&file).unwrap();
+        let mut second = source.open_reader(&file).unwrap();
+
+        let mut bytes = Vec::new();
+        second.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"hello world\n");
+
+        assert_eq!(source.read_file(&file).unwrap(), b"hello world\n");
+
+        drop(source);
+        let mut bytes = Vec::new();
+        first.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"hello world\n");
+    }
+
+    #[test]
+    fn test_cache_multiple_ntfs_partitions() {
+        let first = std::fs::read(test_image()).unwrap();
+        let mut second = first.clone();
+        let content = b"hello world\n";
+        let offset = second
+            .windows(content.len())
+            .position(|window| window == content)
+            .unwrap();
+        second[offset..offset + content.len()].copy_from_slice(b"other world\n");
+
+        let sectors = first.len().div_ceil(512);
+        let mut disk = vec![0_u8; 512 * (1 + sectors * 2)];
+        disk[510..512].copy_from_slice(&[0x55, 0xaa]);
+        for (slot, image) in [first, second].iter().enumerate() {
+            let start = 1 + sectors * slot;
+            let entry = 446 + slot * 16;
+            disk[entry + 4] = 0x07;
+            disk[entry + 8..entry + 12].copy_from_slice(&(start as u32).to_le_bytes());
+            disk[entry + 12..entry + 16].copy_from_slice(&(sectors as u32).to_le_bytes());
+            disk[start * 512..start * 512 + image.len()].copy_from_slice(image);
+        }
+
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tmp");
+        create_dir_all(&dir).unwrap();
+        let image = dir.join("two_ntfs_partitions.raw");
+        write(&image, disk).unwrap();
+
+        let source = source(&image);
+        let found = source.globfs(&path("hello"), "*.txt").unwrap();
+        assert_eq!(found.len(), 2);
+
+        let cache = source.cache().unwrap();
+        assert!(cache.ntfs["Partition0"].get().is_some());
+        assert!(cache.ntfs["Partition1"].get().is_some());
+
+        let one = found[0].handle.as_file().unwrap();
+        let two = found[1].handle.as_file().unwrap();
+        assert_eq!(source.read_file_handle(one).unwrap(), b"hello world\n");
+        assert_eq!(source.read_file_handle(two).unwrap(), b"other world\n");
+        assert_eq!(source.read_file_handle(one).unwrap(), b"hello world\n");
+
+        drop(source);
+        remove_file(image).unwrap();
     }
 }

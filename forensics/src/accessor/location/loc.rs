@@ -44,7 +44,9 @@ impl Location {
                         parse_schemed_location(input, None)
                     }
                 }
-                Scheme::Raw | Scheme::Qcow | Scheme::Vhdx => parse_disk_location(input),
+                Scheme::Raw | Scheme::Qcow | Scheme::Vhdx | Scheme::Ewf => {
+                    parse_disk_location(input)
+                }
             };
         }
 
@@ -102,7 +104,14 @@ impl Location {
         // 'zip:test.zip!*' or in future 'raw:image.raw!/users/*/*.txt'
         if matches!(
             location_scheme(input),
-            Some(Scheme::Zip | Scheme::Raw | Scheme::Qcow | Scheme::Ext4 | Scheme::Vhdx)
+            Some(
+                Scheme::Zip
+                    | Scheme::Raw
+                    | Scheme::Qcow
+                    | Scheme::Ext4
+                    | Scheme::Vhdx
+                    | Scheme::Ewf
+            )
         ) && let Some((source_path, inner_glob)) = input.split_once('!')
         {
             let (directory, pattern) = Self::parse_glob_pattern(inner_glob)?;
@@ -265,7 +274,7 @@ fn parse_source_path(scheme: Scheme, remainder: &str) -> AccessorResult<Option<S
             }
             Ok(Some(SourcePath::new(PathBuf::from(remainder))))
         }
-        Scheme::Raw | Scheme::Qcow | Scheme::Vhdx => {
+        Scheme::Raw | Scheme::Qcow | Scheme::Vhdx | Scheme::Ewf => {
             if remainder.is_empty() || !is_absolute_host_path(remainder) {
                 return Err(AccessorError::location(
                     remainder,
@@ -352,7 +361,7 @@ fn parse_inner_path(scheme: Scheme, remainder: &str) -> AccessorResult<InnerPath
             }
             Ok(InnerPath::new(PathBuf::from(remainder)))
         }
-        Scheme::Zip | Scheme::Raw | Scheme::Qcow | Scheme::Ext4 | Scheme::Vhdx => {
+        Scheme::Zip | Scheme::Raw | Scheme::Qcow | Scheme::Ext4 | Scheme::Vhdx | Scheme::Ewf => {
             Ok(InnerPath::empty())
         }
     }
@@ -844,5 +853,36 @@ mod tests {
         let (root, pattern) = Location::split_glob_pattern("ext4:/data/test.raw!/*").unwrap();
         assert!(root.inner_path.is_empty());
         assert_eq!(pattern, "*");
+    }
+
+    #[test]
+    fn test_location_ewf_partition_path() {
+        let result = Location::parse("ewf:/tmp/image.E01!Partition0:hello\\file.txt").unwrap();
+
+        assert_eq!(result.scheme, Scheme::Ewf);
+        assert_eq!(result.source.unwrap().display(), "/tmp/image.E01");
+        assert_eq!(result.inner_path.display(), "Partition0:hello\\file.txt");
+    }
+
+    #[test]
+    fn test_glob_ewf_partition_directory() {
+        let (loc, pattern) =
+            Location::split_glob_pattern("ewf:/tmp/image.E01!hello/*.txt").unwrap();
+
+        assert_eq!(pattern, "*.txt");
+        assert_eq!(loc.scheme, Scheme::Ewf);
+
+        assert_eq!(loc.source.unwrap().display(), "/tmp/image.E01");
+        assert_eq!(loc.inner_path.display(), "hello");
+    }
+
+    #[test]
+    fn test_parse_source_ewf_relative_is_error() {
+        let err = Location::parse_source("ewf:image.E01").unwrap_err();
+
+        assert!(matches!(
+            err,
+            AccessorError::Location { reason, .. } if reason.contains("absolute")
+        ));
     }
 }

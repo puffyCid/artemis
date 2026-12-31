@@ -417,7 +417,6 @@ mod tests {
     use crate::artifacts::os::triage::artifact::{
         ads_path, has_glob_meta, is_ntfs_ads_target, resolve_source_override,
     };
-    use crate::artifacts::os::triage::reader::grab_bytes;
     use crate::structs::artifacts::triage::TargetOptions;
     use crate::structs::toml::{OutputConfig, OutputDestination, OutputFormat};
     use crate::{
@@ -977,6 +976,7 @@ mod tests {
     #[test]
     #[cfg(target_os = "windows")]
     fn test_grab_bytes_sanitizes_ads_zip_name() {
+        use crate::artifacts::os::triage::reader::grab_bytes;
         use zip::ZipArchive;
 
         let (mut zip, zip_path) = setup_zip("grab_bytes_ads");

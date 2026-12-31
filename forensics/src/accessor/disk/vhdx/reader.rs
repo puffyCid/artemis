@@ -197,7 +197,7 @@ impl<R: Read + Seek> VhdxReader<R> {
         while filled < want {
             match self.read_mapping(&mut buf[filled..want]) {
                 Ok(read) => filled += read,
-                Err(_) if filled > 0 => return Ok(filled),
+                Err(_) if filled > 0 => break,
                 Err(err) => return Err(err),
             }
         }
