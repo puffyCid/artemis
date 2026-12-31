@@ -11,7 +11,7 @@ use crate::{
         },
         error::{AccessorError, AccessorResult},
     },
-    utils::{nom_helper::nom_u32, strings::extract_utf8_string},
+    utils::{nom_helper::nom_u32, strings::extract_utf8_string_lossy},
 };
 use base16ct::lower::encode_str;
 use miniz_oxide::inflate::{
@@ -23,7 +23,7 @@ use miniz_oxide::inflate::{
 };
 use serde::Serialize;
 use std::{collections::HashMap, fs::File};
-use tracing::debug;
+use tracing::{debug, warn};
 
 /// Metadata associated with the EWF disk image
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -93,8 +93,8 @@ pub(super) fn read_info(
         .first()
         .ok_or_else(|| AccessorError::volume("EWF segment set is empty"))?;
 
-    let header2 = read_optional_header(first, EwfSectionKind::Header2)?;
-    let header = read_optional_header(first, EwfSectionKind::Header)?;
+    let header2 = read_optional_header(first, EwfSectionKind::Header2);
+    let header = read_optional_header(first, EwfSectionKind::Header);
 
     let (md5, sha1) = read_hashes(segments)?;
 
@@ -129,20 +129,40 @@ pub(super) fn read_info(
 }
 
 /// Read and parse the EWF header section
-fn read_optional_header(
-    segment: &EwfSegment,
-    kind: EwfSectionKind,
-) -> AccessorResult<HashMap<String, String>> {
-    let Some(section) = segment.sections.iter().find(|section| section.kind == kind) else {
-        return Ok(HashMap::new());
-    };
+fn read_optional_header(segment: &EwfSegment, kind: EwfSectionKind) -> HashMap<String, String> {
+    for section in segment
+        .sections
+        .iter()
+        .filter(|section| section.kind == kind)
+    {
+        match read_header_section(segment, section) {
+            Ok(fields) => return fields,
+            Err(err) => {
+                warn!(
+                    "Could not read EWF {kind:?} section at offset {}: {err}",
+                    section.offset
+                );
+            }
+        }
+    }
 
+    HashMap::new()
+}
+
+/// Read and parse a EWF header section
+fn read_header_section(
+    segment: &EwfSegment,
+    section: &EwfSection,
+) -> AccessorResult<HashMap<String, String>> {
     let body = read_section_body(segment, section)?;
+    let data = inflate_header(&body)?;
     // Check for both header and header2 sections
-    let text = if kind == EwfSectionKind::Header2 {
-        decode_header2(&inflate_header(&body)?)?
+    let text = if section.kind == EwfSectionKind::Header2 {
+        decode_header2(&data)?
     } else {
-        extract_utf8_string(&inflate_header(&body)?)
+        extract_utf8_string_lossy(&data)
+            .trim_end_matches('\0')
+            .to_string()
     };
 
     parse_text(&text)
@@ -170,12 +190,6 @@ fn read_section_body(segment: &EwfSegment, section: &EwfSection) -> AccessorResu
 
 /// EWF headers are usually compressed with Zlib
 fn inflate_header(body: &[u8]) -> AccessorResult<Vec<u8>> {
-    let sig = 0x78;
-    if body.first() != Some(&sig) {
-        debug!("Header is not compressed. Using {} bytes", body.len());
-        return Ok(body.to_vec());
-    }
-
     // We don't know the decompress size. So we cap at 1MB
     let max_size = 1024 * 1024;
 
@@ -398,7 +412,13 @@ fn hex_hash(bytes: &[u8], width: usize) -> AccessorResult<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::{parse_text, read_info};
-    use crate::accessor::disk::ewf::{segments::discover_segments, volume::read_volume};
+    use crate::{
+        accessor::disk::ewf::{
+            info::inflate_header, section::EwfSectionKind, segments::discover_segments,
+            volume::read_volume,
+        },
+        utils::strings::extract_utf8_string_lossy,
+    };
     use std::path::PathBuf;
 
     fn fixture(relative: &str) -> PathBuf {
@@ -474,12 +494,61 @@ mod tests {
             Some("ea86ca4ed7762ba05527cd5375e794ab")
         );
         assert!(info.sha1.is_none());
-        assert_eq!(info.set_id, "e074d1e8-13a9-4864-9902-a8c00a39569e");
+        assert_eq!(info.set_id, "e8d174e0-a913-6448-9902-a8c00a39569e");
     }
 
     #[test]
     fn test_parse_text_requires_values() {
         let err = parse_text("1\nmain\nc\tn\n").unwrap_err();
         assert!(err.to_string().contains("main values"));
+    }
+
+    #[test]
+    fn test_inflate_header_small_zlib_window() {
+        let body = [
+            0x48, 0xc7, 0x33, 0xe4, 0xca, 0x4d, 0xcc, 0xcc, 0xe3, 0x4a, 0xe6, 0x32, 0xe4, 0x02,
+            0x00, 0x11, 0x22, 0x02, 0x93,
+        ];
+
+        let data = inflate_header(&body).unwrap();
+        let fields = parse_text(&extract_utf8_string_lossy(&data)).unwrap();
+        assert_eq!(fields.get("c").map(String::as_str), Some("1"));
+    }
+
+    #[test]
+    fn test_decode_header_non_utf8() {
+        let fields = parse_text(&extract_utf8_string_lossy(
+            b"1\nmain\nc\tt\n1\tM\xfcller\n\0",
+        ))
+        .unwrap();
+        assert_eq!(fields.get("c").map(String::as_str), Some("1"));
+        assert_eq!(fields.get("t").map(String::as_str), Some("M\u{fffd}ller"));
+    }
+
+    #[test]
+    fn test_read_info_skips_bad_header() {
+        let mut segments =
+            discover_segments(&fixture("tests/test_data/disks/ewf/test.E01")).unwrap();
+        let volume = read_volume(&segments).unwrap();
+
+        let sections = &mut segments[0].sections;
+        let bad = sections
+            .iter()
+            .find(|section| section.kind == EwfSectionKind::Volume)
+            .unwrap()
+            .clone();
+        for section in sections.iter_mut() {
+            if section.kind == EwfSectionKind::Header2 {
+                section.offset = bad.offset;
+                section.size = bad.size;
+            }
+        }
+
+        let info = read_info(&segments, &volume).unwrap();
+        assert_eq!(info.case_number.as_deref(), Some("1"));
+        assert_eq!(
+            info.md5.as_deref(),
+            Some("ea86ca4ed7762ba05527cd5375e794ab")
+        );
     }
 }

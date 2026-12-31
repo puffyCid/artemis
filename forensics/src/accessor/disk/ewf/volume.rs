@@ -92,7 +92,7 @@ impl EwfVolume {
 
     /// Return the shared UUID for the segments
     pub(super) fn set_uuid(&self) -> Uuid {
-        Uuid::from_bytes(self.set_id)
+        Uuid::from_bytes_le(self.set_id)
     }
 
     /// Return the EWF media type
@@ -388,7 +388,7 @@ mod tests {
         assert_eq!(volume.compression_level(), CompressionLevel::Best);
         assert_eq!(
             volume.set_uuid().to_string(),
-            "e074d1e8-13a9-4864-9902-a8c00a39569e"
+            "e8d174e0-a913-6448-9902-a8c00a39569e"
         );
     }
 
