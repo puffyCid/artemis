@@ -42,7 +42,7 @@ use std::{
     path::PathBuf,
     sync::OnceLock,
 };
-use tracing::info;
+use tracing::{debug, info};
 
 /// The opened disk image
 #[derive(Debug)]
@@ -1153,9 +1153,22 @@ impl DiskSource {
         let layout = inspect_disk(&mut reader, sector_size)?;
         let partitions = identify_disk(&mut reader, &layout)?;
 
+        debug!(
+            "Disk layout {:?} with {} partitions. Image size: {}. Sector size: {sector_size}",
+            layout.table,
+            partitions.len(),
+            layout.image_size
+        );
         let mut ntfs = HashMap::new();
         let mut ext4 = HashMap::new();
         for partition in &partitions {
+            debug!(
+                "{} at offset {} with length {} has filesystem {:?}",
+                partition.partition.id,
+                partition.partition.byte_offset,
+                partition.partition.byte_length,
+                partition.filesystem
+            );
             let id = partition.partition.id.clone();
 
             match partition.filesystem {

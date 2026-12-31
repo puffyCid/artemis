@@ -44,7 +44,10 @@ fn parse_header(data: &[u8]) -> AccessorResult<EwfHeader> {
     // Last validation to reject anything that is not EWF version 1
     let ewf_sig = 0xff0a0d09465645;
     if sig != ewf_sig {
-        return Err(AccessorError::volume("Invalid EWF signature. Wanted EVF"));
+        return Err(AccessorError::volume(format!(
+            "Invalid EWF signature {:x?}. Wanted EVF",
+            sig,
+        )));
     }
 
     let (input, start_fields) = nom_u8(input, "EWF header start of fields is truncated")?;

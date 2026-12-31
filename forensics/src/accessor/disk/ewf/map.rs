@@ -184,8 +184,8 @@ impl EwfChunkMap {
 
         if entry.offset < run.data_start || end > run.data_end || end <= entry.offset {
             return Err(AccessorError::volume(format!(
-                "EWF chunk {chunk} at offset {} is outside the sectors section",
-                entry.offset
+                "EWF chunk {chunk} at offset {}..{end} is outside the sectors section {}..{}",
+                entry.offset, run.data_start, run.data_end
             )));
         }
 
@@ -263,6 +263,15 @@ fn segment_runs<R: Read + Seek>(
         let data_end = data_start
             .checked_add(sectors.body_length()?)
             .ok_or_else(|| AccessorError::volume("EWF sectors section size overflow"))?;
+
+        debug!(
+            "Run in segment {} starts at chunk {next_chunk} with {} chunks. Table offset: {}. Base offset: {}. Sectors range: {data_start}..{data_end}. Backup table: {}",
+            segment + 1,
+            header.entry_count,
+            section.offset,
+            header.base_offset,
+            backup.is_some()
+        );
 
         runs.push(ChunkRun {
             segment,

@@ -1,3 +1,5 @@
+use tracing::{debug, info, warn};
+
 use crate::accessor::{
     disk::ewf::{
         chunk::read_chunk,
@@ -104,6 +106,15 @@ impl EwfReader {
         let volume = read_volume(&segments)?;
         let map = EwfChunkMap::new(&segments, &volume)?;
         let file_size = segment_file_size(&segments)?;
+
+        info!(
+            "Opened image '{}' with {} segments. Guest size {}. File size: {file_size}. Chunk size: {}. Sector size: {}",
+            first_path.display(),
+            segments.len(),
+            map.image_size(),
+            map.chunk_size(),
+            volume.bytes_per_sector
+        );
 
         Ok(Self {
             segments,
@@ -224,7 +235,9 @@ impl EwfReader {
         // Find where the guest data is located if we have split E01 files
         let location = self.locate(chunk)?;
         let file = self.segment_file(location.segment)?;
-        let bytes = read_chunk(file, &location)?;
+        let bytes = read_chunk(file, &location).inspect_err(|err| {
+            warn!("Failed to decode chunk {chunk} at {location:?}: {err:?}");
+        })?;
 
         self.chunk = Some(DecodedChunk { chunk, bytes });
 
@@ -244,6 +257,12 @@ impl EwfReader {
 
             // EWF tables help us locate the guest data
             let table = self.map.load_table(file, run_index)?;
+            debug!(
+                "Loaded table {run_index} from segment {} with {} entries and base offset {}",
+                segment + 1,
+                table.entries.len(),
+                table.base_offset
+            );
             self.tables.insert(run_index, table);
         }
 

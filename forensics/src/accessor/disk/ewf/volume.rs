@@ -10,6 +10,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::fs::File;
+use tracing::{debug, warn};
 use uuid::Uuid;
 
 /// Parsed EWF volume
@@ -160,8 +161,14 @@ fn read_section_volume(segment: &EwfSegment, kind: EwfSectionKind) -> AccessorRe
         .iter()
         .find(|section| section.kind == kind)
         .ok_or_else(|| {
+            let mut found = Vec::new();
+            for section in &segment.sections {
+                if !found.contains(&&section.kind) {
+                    found.push(&section.kind);
+                }
+            }
             AccessorError::volume(format!(
-                "EWF segment {} is missing the {:?} section",
+                "EWF segment {} is missing the {:?} section. Found {found:?}",
                 segment.path.display(),
                 kind
             ))
@@ -233,6 +240,13 @@ fn parse_volume(data: &[u8]) -> AccessorResult<EwfVolume> {
         set_id,
     };
 
+    debug!(
+        "Parsed EWF volume. Media type: {:#x}. Media flags: {:#x}. Compression: {}. Chunks: {chunk_count}. Sectors per chunk: {sectors_per_chunk}. Bytes per sector: {bytes_per_sector}. Sectors: {sector_count}. Set ID: {}",
+        volume.media_type,
+        volume.media_flags,
+        volume.compression,
+        volume.set_uuid()
+    );
     check_volume(&volume)?;
 
     Ok(volume)
@@ -307,6 +321,7 @@ fn check_same_volume(
         || volume.bytes_per_sector != data.bytes_per_sector
         || volume.sector_count != data.sector_count
     {
+        warn!("Segment {segment_number} geometry mismatch. Volume: {volume:?}. Data: {data:?}");
         return Err(AccessorError::volume(format!(
             "EWF data section in segment {segment_number} does not match the volume values"
         )));
@@ -314,7 +329,9 @@ fn check_same_volume(
 
     if volume.set_id != data.set_id {
         return Err(AccessorError::volume(format!(
-            "EWF data set ID in segment {segment_number} does not match the volume set ID"
+            "EWF data set ID {} in segment {segment_number} does not match the volume set ID {}",
+            data.set_uuid(),
+            volume.set_uuid()
         )));
     }
 
