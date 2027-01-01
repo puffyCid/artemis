@@ -101,7 +101,7 @@ mod tests {
 
     fn fixtures(filename: &str) -> Vec<GlobMatch> {
         let mut test_location = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        test_location.push(&format!("tests/test_data/macos/loginitems/{filename}"));
+        test_location.push(format!("tests/test_data/macos/loginitems/{filename}"));
         Accessor::with_defaults()
             .globfs(test_location.to_str().unwrap())
             .unwrap()
@@ -176,5 +176,13 @@ mod tests {
         let data = extract_loginitem(globs, &mut Accessor::with_defaults());
 
         assert!(data.is_empty());
+    }
+
+    #[test]
+    fn test_read_poisonapple_loginitems() {
+        let globs = fixtures("backgrounditemsPoisonApple.btm");
+        let data = extract_loginitem(globs, &mut Accessor::with_defaults());
+
+        assert_eq!(data.len(), 3);
     }
 }

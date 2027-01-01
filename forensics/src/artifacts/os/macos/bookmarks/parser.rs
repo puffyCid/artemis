@@ -62,7 +62,7 @@ mod tests {
 
     fn fixtures(bookmark_file: &str) -> Vec<u8> {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push(&format!("tests/test_data/macos/bookmarks/{bookmark_file}"));
+        path.push(format!("tests/test_data/macos/bookmarks/{bookmark_file}"));
 
         Accessor::with_defaults()
             .read_file(path.to_str().unwrap())
@@ -78,6 +78,7 @@ mod tests {
         let volume_url = "file:///";
         let volume_name = "Macintosh HD";
         let volume_uuid = "96FB41C0-6CE9-4DA2-8435-35BC19C735A3";
+
         let volume_size = 2000662327296;
         let volume_root = true;
         let localized_name = String::new();
@@ -94,6 +95,7 @@ mod tests {
             "/Users/puffycid/Downloads/powershell-7.2.4-osx-x64.pkg"
         );
         assert_eq!(bookmark.cnid_path, "/21327/360459/360510/37602008");
+
         assert_eq!(bookmark.volume_path, volume_path);
         assert_eq!(bookmark.volume_url, volume_url);
         assert_eq!(bookmark.volume_name, volume_name);
@@ -107,8 +109,10 @@ mod tests {
                 VolumeFlags::SupportsPersistentIds
             ]
         );
+
         assert_eq!(bookmark.volume_root, volume_root);
         assert_eq!(bookmark.localized_name, localized_name);
+
         assert_eq!(bookmark.target_flags, vec![TargetFlags::RegularFile]);
         assert_eq!(bookmark.username, username);
         assert_eq!(bookmark.folder_index, folder_index);
@@ -249,6 +253,7 @@ mod tests {
                 TargetFlags::Application
             ]
         );
+
         assert_eq!(value.is_executable, true);
         assert_eq!(value.username, "sur");
         assert_eq!(value.uid, 501);
