@@ -54,42 +54,24 @@ pub(crate) fn parse_bookmark(data: &[u8]) -> Result<BookmarkData, BookmarkError>
 
 #[cfg(test)]
 mod tests {
-    use crate::artifacts::os::macos::bookmarks::parser::parse_bookmark;
+    use crate::{
+        accessor::access::Accessor, artifacts::os::macos::bookmarks::parser::parse_bookmark,
+    };
     use common::macos::{CreationFlags, TargetFlags, VolumeFlags};
+    use std::path::PathBuf;
+
+    fn fixtures(bookmark_file: &str) -> Vec<u8> {
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push(&format!("tests/test_data/macos/bookmarks/{bookmark_file}"));
+
+        Accessor::with_defaults()
+            .read_file(path.to_str().unwrap())
+            .unwrap()
+    }
 
     #[test]
     fn test_parse_bookmark() {
-        let data = [
-            98, 111, 111, 107, 204, 2, 0, 0, 0, 0, 4, 16, 48, 0, 0, 0, 217, 10, 110, 155, 143, 43,
-            6, 0, 139, 200, 168, 230, 42, 214, 22, 102, 103, 228, 112, 159, 141, 163, 20, 27, 36,
-            83, 233, 178, 57, 208, 89, 105, 200, 1, 0, 0, 4, 0, 0, 0, 3, 3, 0, 0, 0, 24, 0, 40, 5,
-            0, 0, 0, 1, 1, 0, 0, 85, 115, 101, 114, 115, 0, 0, 0, 8, 0, 0, 0, 1, 1, 0, 0, 112, 117,
-            102, 102, 121, 99, 105, 100, 9, 0, 0, 0, 1, 1, 0, 0, 68, 111, 119, 110, 108, 111, 97,
-            100, 115, 0, 0, 0, 28, 0, 0, 0, 1, 1, 0, 0, 112, 111, 119, 101, 114, 115, 104, 101,
-            108, 108, 45, 55, 46, 50, 46, 52, 45, 111, 115, 120, 45, 120, 54, 52, 46, 112, 107,
-            103, 16, 0, 0, 0, 1, 6, 0, 0, 16, 0, 0, 0, 32, 0, 0, 0, 48, 0, 0, 0, 68, 0, 0, 0, 8, 0,
-            0, 0, 4, 3, 0, 0, 79, 83, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 4, 3, 0, 0, 11, 128, 5, 0, 0,
-            0, 0, 0, 8, 0, 0, 0, 4, 3, 0, 0, 62, 128, 5, 0, 0, 0, 0, 0, 8, 0, 0, 0, 4, 3, 0, 0,
-            216, 194, 61, 2, 0, 0, 0, 0, 16, 0, 0, 0, 1, 6, 0, 0, 128, 0, 0, 0, 144, 0, 0, 0, 160,
-            0, 0, 0, 176, 0, 0, 0, 8, 0, 0, 0, 0, 4, 0, 0, 65, 196, 48, 15, 162, 9, 145, 58, 24, 0,
-            0, 0, 1, 2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 8, 0, 0, 0, 4, 3, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 3, 3, 0, 0, 245, 1, 0,
-            0, 8, 0, 0, 0, 1, 9, 0, 0, 102, 105, 108, 101, 58, 47, 47, 47, 12, 0, 0, 0, 1, 1, 0, 0,
-            77, 97, 99, 105, 110, 116, 111, 115, 104, 32, 72, 68, 8, 0, 0, 0, 4, 3, 0, 0, 0, 112,
-            196, 208, 209, 1, 0, 0, 8, 0, 0, 0, 0, 4, 0, 0, 65, 195, 229, 4, 81, 128, 0, 0, 36, 0,
-            0, 0, 1, 1, 0, 0, 57, 54, 70, 66, 52, 49, 67, 48, 45, 54, 67, 69, 57, 45, 52, 68, 65,
-            50, 45, 56, 52, 51, 53, 45, 51, 53, 66, 67, 49, 57, 67, 55, 51, 53, 65, 51, 24, 0, 0,
-            0, 1, 2, 0, 0, 129, 0, 0, 0, 1, 0, 0, 0, 239, 19, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 47, 0, 0, 0, 0, 0, 0, 0, 1, 5, 0, 0, 204, 0, 0, 0, 254,
-            255, 255, 255, 1, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 4, 16, 0, 0, 104, 0, 0, 0, 0, 0, 0,
-            0, 5, 16, 0, 0, 192, 0, 0, 0, 0, 0, 0, 0, 16, 16, 0, 0, 232, 0, 0, 0, 0, 0, 0, 0, 64,
-            16, 0, 0, 216, 0, 0, 0, 0, 0, 0, 0, 2, 32, 0, 0, 180, 1, 0, 0, 0, 0, 0, 0, 5, 32, 0, 0,
-            36, 1, 0, 0, 0, 0, 0, 0, 16, 32, 0, 0, 52, 1, 0, 0, 0, 0, 0, 0, 17, 32, 0, 0, 104, 1,
-            0, 0, 0, 0, 0, 0, 18, 32, 0, 0, 72, 1, 0, 0, 0, 0, 0, 0, 19, 32, 0, 0, 88, 1, 0, 0, 0,
-            0, 0, 0, 32, 32, 0, 0, 148, 1, 0, 0, 0, 0, 0, 0, 48, 32, 0, 0, 192, 1, 0, 0, 0, 0, 0,
-            0, 1, 192, 0, 0, 8, 1, 0, 0, 0, 0, 0, 0, 17, 192, 0, 0, 32, 0, 0, 0, 0, 0, 0, 0, 18,
-            192, 0, 0, 24, 1, 0, 0, 0, 0, 0, 0, 16, 208, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0,
-        ];
+        let data = fixtures("downloads.bookmark");
 
         let bookmark = parse_bookmark(&data).unwrap();
         let volume_path = "/";
@@ -193,5 +175,83 @@ mod tests {
             103, 169, 11, 25, 17, 146, 222, 0, 0, 0, 0, 0, 0, 0,
         ];
         let _ = parse_bookmark(&test).unwrap();
+    }
+
+    #[test]
+    fn test_read_loginitem() {
+        let bytes = fixtures("loginitem.bookmark");
+        let value = parse_bookmark(&bytes).unwrap();
+        assert_eq!(value.created, "2022-02-02T05:53:09.000Z");
+        assert_eq!(value.path, "/Applications/Syncthing.app");
+
+        assert_eq!(value.volume_size, 160851517440);
+        assert_eq!(value.localized_name, "Syncthing");
+        assert_eq!(value.target_flags, vec![TargetFlags::Directory]);
+        assert_eq!(value.is_executable, false);
+        assert!(value.security_extension_rw.starts_with("64cb7eaa"));
+    }
+
+    #[test]
+    fn test_read_ventura() {
+        let bytes = fixtures("ventura.bookmark");
+        let value = parse_bookmark(&bytes).unwrap();
+        assert_eq!(value.created, "2022-07-05T17:06:15.000Z");
+        assert_eq!(value.path, "/Applications/Syncthing.app");
+
+        assert_eq!(value.volume_size, 122107002880);
+        assert!(value.localized_name.is_empty());
+        assert_eq!(value.target_flags, vec![TargetFlags::Directory]);
+        assert_eq!(value.is_executable, false);
+        assert_eq!(
+            value.creation_options,
+            vec![CreationFlags::WithoutImplicitSecurityScope]
+        );
+    }
+
+    #[test]
+    fn test_read_systemevents() {
+        let bytes = fixtures("systemevents.bookmark");
+        let value = parse_bookmark(&bytes).unwrap();
+        assert_eq!(value.created, "2020-01-01T08:00:00.000Z");
+        assert_eq!(value.path, "/System/Library/CoreServices/System Events.app");
+
+        assert_eq!(value.volume_size, 85555372032);
+        assert_eq!(value.localized_name, "System Events");
+        assert_eq!(
+            value.target_flags,
+            vec![
+                TargetFlags::Directory,
+                TargetFlags::Package,
+                TargetFlags::Application
+            ]
+        );
+        assert_eq!(value.is_executable, true);
+        assert!(value.security_extension_ro.starts_with("46d8327f"));
+    }
+
+    #[test]
+    fn test_read_poisonapple() {
+        let bytes = fixtures("poisonapple.bookmark");
+        let value = parse_bookmark(&bytes).unwrap();
+        assert_eq!(value.created, "2022-06-30T02:16:14.922Z");
+        assert_eq!(
+            value.path,
+            "/Users/sur/Library/Python/3.8/lib/python/site-packages/poisonapple/auxiliary/testing.app"
+        );
+
+        assert_eq!(value.volume_size, 85555372032);
+        assert_eq!(value.localized_name, "testing");
+        assert_eq!(
+            value.target_flags,
+            vec![
+                TargetFlags::Directory,
+                TargetFlags::Package,
+                TargetFlags::Application
+            ]
+        );
+        assert_eq!(value.is_executable, true);
+        assert_eq!(value.username, "sur");
+        assert_eq!(value.uid, 501);
+        assert_eq!(value.folder_index, 9);
     }
 }
