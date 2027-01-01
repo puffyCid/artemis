@@ -79,7 +79,7 @@ pub struct BookmarkData {
     pub target_filename: String,
 }
 
-#[derive(Debug, Serialize, PartialEq, Deserialize)]
+#[derive(Debug, Serialize, PartialEq, Eq, Deserialize, Clone, Copy)]
 pub enum TargetFlags {
     RegularFile,
     Directory,
@@ -100,7 +100,7 @@ pub enum TargetFlags {
     MountTrigger,
 }
 
-#[derive(Debug, Serialize, PartialEq, Deserialize)]
+#[derive(Debug, Serialize, PartialEq, Eq, Deserialize, Clone, Copy)]
 pub enum CreationFlags {
     MinimalBookmark,
     SuitableBookmark,
@@ -110,7 +110,7 @@ pub enum CreationFlags {
     PreferFileIDResolutionMask,
 }
 
-#[derive(Debug, Serialize, PartialEq, Deserialize)]
+#[derive(Debug, Serialize, PartialEq, Eq, Deserialize, Clone, Copy)]
 pub enum VolumeFlags {
     Local,
     Automount,
